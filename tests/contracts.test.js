@@ -54,7 +54,7 @@ test('小程序只通过用户 API 访问数据且调用动作都有服务端路
 });
 
 test('归档与注销入口遵守弹窗限制并保留可处理的失败信息', function () {
-  const clientApi = fs.readFileSync(path.join(root, 'miniprogram/utils/api.js'), 'utf8');
+  const clientApi = fs.readFileSync(path.join(root, 'assets/person-profile/api.js'), 'utf8');
   const familyManage = fs.readFileSync(path.join(root, 'assets/family-profile/manage.js'), 'utf8');
   const familyTemplate = fs.readFileSync(path.join(root, 'miniprogram/pages/family-manage/index.wxml'), 'utf8');
   const privacy = fs.readFileSync(path.join(root, 'miniprogram/pages/privacy/index.js'), 'utf8');
@@ -91,7 +91,7 @@ test('归档与注销入口遵守弹窗限制并保留可处理的失败信息',
 });
 
 test('云函数调用保留内部错误供日志使用，页面只获取用户文案', async function () {
-  const source = fs.readFileSync(path.join(root, 'miniprogram/utils/api.js'), 'utf8');
+  const source = fs.readFileSync(path.join(root, 'assets/person-profile/api.js'), 'utf8');
   const userMessage = require(path.join(root, 'miniprogram/utils/user-message.js'));
   let attempts = 0;
   const context = {
@@ -139,6 +139,13 @@ test('关于页使用正式版实际版本并按最新在前展示受控更新�
   const uploadScript = fs.readFileSync(path.join(root, 'deployment/upload-miniprogram.sh'), 'utf8');
   const verifier = fs.readFileSync(path.join(root, 'deployment/verify-release-note.mjs'), 'utf8');
   assert.deepEqual(releaseInfo.validateReleaseNotes(releaseNotes), [
+  { version: '1.6.40', summary: '人物资料阅读页移除直接关系人数显示，保留亲属列表和添加入口。' },
+  { version: '1.6.39', summary: '添加成员与人物编辑共用完整资料表单，支持传统姓名、地点详情和来源，保留关系选择与审核。' },
+  { version: '1.6.38', summary: '收窄人物阅读字段栏，调整亲属数量和添加入口对齐，统一编辑控件高度及多值添加位置。' },
+  { version: '1.6.37', summary: '精简人物头像提示与曾用名标签，收窄四字字段栏，简介和资料来源改为整宽输入。' },
+  { version: '1.6.36', summary: '人物状态移至生卒与地点，地点改为单行摘要并支持独立页面编辑、确认回填与取消保留。' },
+  { version: '1.6.35', summary: '优化人物资料行内编辑与头像布局，新增国家地区地址选择和现居住地，资料来源合并为单一输入框。' },
+  { version: '1.6.34', summary: '个人资料新增字、号、谱名及籍贯地点和资料来源；支持同页阅读编辑、连续填写和明确的保存审核反馈。' },
   { version: '1.6.33', summary: '家谱资料移除目录，未填内容显示未填写；编辑保存按钮固定底部并按实际高度预留表单空间。' },
   { version: '1.6.32', summary: '家谱资料阅读状态展示全部字段，未填写内容留空，修正编辑入口与资料编写记录按钮的对齐。' },
   { version: '1.6.31', summary: '家谱资料合并为同页阅读和整页编辑，全部字段连续填写，优化概况、字辈、家训与历史的展示顺序。' },
@@ -271,7 +278,7 @@ test('关于页使用正式版实际版本并按最新在前展示受控更新�
 });
 
 test('添加亲属支持关联已有成员并由用户确认伴侣的共同子女', function () {
-  const pageSource = fs.readFileSync(path.join(root, 'miniprogram/pages/add-member/index.js'), 'utf8');
+  const pageSource = fs.readFileSync(path.join(root, 'assets/person-profile/add.js'), 'utf8');
   const template = fs.readFileSync(path.join(root, 'miniprogram/pages/add-member/index.wxml'), 'utf8');
   const userApi = fs.readFileSync(path.join(root, 'cloudfunctions/youpuUserApi/index.js'), 'utf8');
   assert.match(pageSource, /api\.call\('relation\.linkExisting'/);
@@ -283,11 +290,13 @@ test('添加亲属支持关联已有成员并由用户确认伴侣的共同子�
   assert.match(template, /关联已有成员/);
   assert.match(template, /保存并继续添加/);
   assert.match(template, /兄弟姐妹/);
-  assert.match(template, /照片和补充资料（可选）/);
-  assert.match(template, /出生时间/);
-  assert.match(template, /离世时间/);
-  assert.match(template, /lifeStatus === 'deceased'/);
-  assert.ok(template.indexOf('person-date-picker') < template.indexOf('wx:if="{{showMoreFields}}"'));
+  const sharedForm = fs.readFileSync(path.join(root, 'miniprogram/templates/person-form.wxml'), 'utf8');
+  assert.match(template, /include src="..\/..\/templates\/person-form.wxml"/);
+  assert.match(sharedForm, /<import src=".\/person-field-templates.wxml"/);
+  assert.match(sharedForm, /出生时间/);
+  assert.match(sharedForm, /离世时间/);
+  assert.match(sharedForm, /lifeStatus === 'deceased'/);
+  assert.doesNotMatch(template, /showMoreFields/);
   assert.match(template, /未勾选不会自动推断/);
   assert.match(userApi, /type:\s*'link_existing_relation'/);
   assert.match(userApi, /relationCount:\s*_\.inc\(linked\.relationCount\)/);
@@ -297,10 +306,10 @@ test('添加亲属支持关联已有成员并由用户确认伴侣的共同子�
 
 test('头像使用独立保存接口、只读审核状态且新增成员延迟上传', function () {
   const userApi = fs.readFileSync(path.join(root, 'cloudfunctions/youpuUserApi/index.js'), 'utf8');
-  const clientApi = fs.readFileSync(path.join(root, 'miniprogram/utils/api.js'), 'utf8');
+  const clientApi = fs.readFileSync(path.join(root, 'assets/person-profile/api.js'), 'utf8');
   const profile = fs.readFileSync(path.join(root, 'miniprogram/pages/profile/index.js'), 'utf8');
-  const editMember = fs.readFileSync(path.join(root, 'miniprogram/pages/edit-member/index.js'), 'utf8');
-  const addMember = fs.readFileSync(path.join(root, 'miniprogram/pages/add-member/index.js'), 'utf8');
+  const editMember = fs.readFileSync(path.join(root, 'assets/person-profile/editor.js'), 'utf8');
+  const addMember = fs.readFileSync(path.join(root, 'assets/person-profile/add.js'), 'utf8');
   assert.match(userApi, /'auth\.updateAvatar':\s*authUpdateAvatar/);
   assert.match(userApi, /'media\.getStates':\s*mediaGetStates/);
   assert.match(userApi, /const hasAvatarUpdate = event\.avatarAssetId !== undefined/);
@@ -314,7 +323,7 @@ test('头像使用独立保存接口、只读审核状态且新增成员延迟�
 test('我的页具备账户三态、独立个人资料和受控媒体展示', function () {
   const profile = fs.readFileSync(path.join(root, 'miniprogram/pages/profile/index.js'), 'utf8');
   const template = fs.readFileSync(path.join(root, 'miniprogram/pages/profile/index.wxml'), 'utf8');
-  const clientApi = fs.readFileSync(path.join(root, 'miniprogram/utils/api.js'), 'utf8');
+  const clientApi = fs.readFileSync(path.join(root, 'assets/person-profile/api.js'), 'utf8');
   const userApi = fs.readFileSync(path.join(root, 'cloudfunctions/youpuUserApi/index.js'), 'utf8');
   assert.match(profile, /accountState === 'pending_delete'/);
   assert.doesNotMatch(profile, /loadFamilyPages|loadFamilies|familyList|archivedFamilies/);
@@ -497,7 +506,7 @@ test('账户资料更新和导出请求具备用户级限流', function () {
 });
 
 test('管理员可以软删除不会使家谱断裂的单条关系', function () {
-  const pageSource = fs.readFileSync(path.join(root, 'miniprogram/pages/member-detail/index.js'), 'utf8');
+  const pageSource = fs.readFileSync(path.join(root, 'assets/person-profile/read.js'), 'utf8');
   const template = fs.readFileSync(path.join(root, 'miniprogram/pages/member-detail/index.wxml'), 'utf8');
   const userApi = fs.readFileSync(path.join(root, 'cloudfunctions/youpuUserApi/index.js'), 'utf8');
   assert.match(pageSource, /api\.call\('relation\.remove'/);

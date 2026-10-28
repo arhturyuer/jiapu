@@ -1,3 +1,4 @@
+const personProfile = require('./pdf-shared/person-profile');
 const familyProfile = require('./family-profile');
 const nodePresentation = require('./pdf-shared/node-presentation');
 const cloud = require('wx-server-sdk');
@@ -449,8 +450,9 @@ function publicFamily(family, currentRole) {
   };
 }
 
-function publicPerson(person) {
+function publicPerson(person, detailed = false) {
   return {
+    ...(detailed ? personProfile.project(person) : {}),
     _id: person._id,
     familyId: person.familyId,
     name: person.name || '',
@@ -745,11 +747,15 @@ function normalizePerson(input) {
     bio: cleanText(source.bio, 500),
     lifeStatus: cleanLifeStatus(source.lifeStatus)
   };
+  Object.assign(result, personProfile.normalize(source, true));
+  if (source.sourceDescription !== undefined && (source.sourceDescription || !(source.sourceNote || source.sourceCitation))) Object.assign(result, { sourceNote: result.sourceDescription.length <= 500 ? result.sourceDescription : '', sourceCitation: '' });
+  else if (source.sourceNote !== undefined || source.sourceCitation !== undefined) result.sourceDescription = '';
   normalizePersonDateFields(source, result);
   if (result.birthDate === undefined) result.birthDate = '';
   if (result.deathDate === undefined) result.deathDate = '';
   if (result.lifeStatus === 'living') clearDeathDate(result);
   assertPersonDates(result);
+  personProfile.assertState(result);
   return result;
 }
 
@@ -761,6 +767,9 @@ function normalizePersonChanges(input) {
     assert(result.name, 'PERSON_NAME_REQUIRED', '成员姓名不能为空');
   }
   if (source.gender !== undefined) result.gender = cleanGender(source.gender);
+  Object.assign(result, personProfile.normalize(source, true));
+  if (source.sourceDescription !== undefined && (source.sourceDescription || !(source.sourceNote || source.sourceCitation))) Object.assign(result, { sourceNote: result.sourceDescription.length <= 500 ? result.sourceDescription : '', sourceCitation: '' });
+  else if (source.sourceNote !== undefined || source.sourceCitation !== undefined) result.sourceDescription = '';
   normalizePersonDateFields(source, result);
   if (source.birthPlace !== undefined) result.birthPlace = cleanText(source.birthPlace, 80);
   if (source.avatarAssetId !== undefined || source.avatar !== undefined) {
@@ -769,6 +778,7 @@ function normalizePersonChanges(input) {
   if (source.bio !== undefined) result.bio = cleanText(source.bio, 500);
   if (source.lifeStatus !== undefined) result.lifeStatus = cleanLifeStatus(source.lifeStatus);
   if (result.lifeStatus === 'living') clearDeathDate(result);
+  if (result.lifeStatus && result.lifeStatus !== 'deceased') Object.assign(result, { deathLocation: '', burialPlace: '' });
   return result;
 }
 
@@ -1984,7 +1994,7 @@ async function personGet(event) {
     const spouses = slots.map(i => relatives[i]).sort((a, b) => ids.indexOf(a.person._id) - ids.indexOf(b.person._id));
     slots.forEach((slot, i) => { relatives[slot] = spouses[i]; });
   }
-  return { person: publicPerson(person), relatives: relatives, currentRole: access.membership.role };
+  return { person: publicPerson(person, true), relatives: relatives, currentRole: access.membership.role };
 }
 
 async function personCreateRelated(event) {
@@ -1997,7 +2007,7 @@ async function personCreateRelated(event) {
   const person = normalizePerson(personInput);
   assertKnownGender(person.gender);
   await requireOwnedMedia(person.avatarAssetId, openid, event.familyId, 'person_avatar');
-  await moderateText(openid, [person.name, person.birthPlace, person.bio]);
+  await moderateText(openid, [person.name, person.birthPlace, person.bio].concat(personProfile.texts(person)));
   const selectedOptions = relatedOptions(event);
   const snapshotAccess = await requireMembership(event.familyId, ['admin', 'member'], db, openid);
   const relations = await listAll('relations', { familyId: event.familyId, status: 'active' }, GRAPH_RELATION_LIMIT);
@@ -2351,15 +2361,17 @@ async function personUpdate(event) {
   const changes = normalizePersonChanges(event.data || {});
   assert(Object.keys(changes).length, 'NO_CHANGES', '没有需要保存的修改');
   const snapshot = await mustGet(db, 'persons', event.personId, 'PERSON_NOT_FOUND', '成员不存在');
+  personProfile.assertState(Object.assign({}, snapshot, changes));
   if (changes.gender !== undefined) assertGenderChangeAllowed(snapshot.gender, changes.gender);
   if (changesAffectPersonDates(changes)) assertPersonDates(Object.assign({}, snapshot, changes));
   await requireMembership(snapshot.familyId, ['admin', 'member'], db, openid);
   if (changes.avatarAssetId) {
     await requireOwnedMedia(changes.avatarAssetId, openid, snapshot.familyId, 'person_avatar');
   }
-  await moderateText(openid, [changes.name, changes.birthPlace, changes.bio]);
+  await moderateText(openid, [changes.name, changes.birthPlace, changes.bio].concat(personProfile.texts(changes)));
   return mutate('person.update', event, openid, async function (transaction) {
     const person = await mustGet(transaction, 'persons', event.personId, 'PERSON_NOT_FOUND', '成员不存在');
+    personProfile.assertState(Object.assign({}, person, changes));
     if (changes.gender !== undefined) assertGenderChangeAllowed(person.gender, changes.gender);
     if (changesAffectPersonDates(changes)) assertPersonDates(Object.assign({}, person, changes));
     const access = await requireMembership(person.familyId, ['admin', 'member'], transaction, openid);
@@ -2378,7 +2390,7 @@ async function personUpdate(event) {
         }
       });
       await recordNotificationEvent(transaction, 'review', event, openid, person.familyId, result._id);
-      return { pending: true, requestId: result._id, person: publicPerson(person) };
+      return { pending: true, requestId: result._id, person: publicPerson(person, true) };
     }
     contributions.person(transaction, person, Object.assign({}, person, changes));
     await transaction.collection('persons').doc(person._id).update({ data: personUpdateData(changes) });
@@ -2392,7 +2404,7 @@ async function personUpdate(event) {
       summary: '更新成员资料',
       requestId: event.requestId
     });
-    return { pending: false, person: publicPerson(Object.assign({}, person, changes)) };
+    return { pending: false, person: publicPerson(Object.assign({}, person, changes), true) };
   });
 }
 
@@ -2541,6 +2553,8 @@ async function changeReview(event) {
       familyCounters = publicFamilyCounters(access.family, 0, 0, 0);
       const person = await mustGet(transaction, 'persons', request.payload.personId, 'PERSON_NOT_FOUND', '成员不存在');
       assert(person.familyId === request.familyId, 'CROSS_FAMILY_RELATION', '申请数据异常');
+      personProfile.normalize(request.payload.changes, true);
+      personProfile.assertState(Object.assign({}, person, request.payload.changes));
       if (request.payload.changes.gender !== undefined) assertGenderChangeAllowed(person.gender, request.payload.changes.gender);
       if (changesAffectPersonDates(request.payload.changes)) assertPersonDates(Object.assign({}, person, request.payload.changes));
       contributions.person(transaction, person, Object.assign({}, person, request.payload.changes));

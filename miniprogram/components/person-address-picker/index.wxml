@@ -1,0 +1,8 @@
+<view class="address-editor {{elder ? 'address-elder' : ''}}">
+  <view class="address-row"><text class="address-label">国家/地区</text><picker disabled="{{disabled}}" mode="selector" range="{{countries}}" value="{{countryIndex}}" bindchange="countryChanged" aria-label="{{label + '，选择国家或地区'}}"><view class="address-choice">{{legacy ? '选择国家/地区' : country}} ›</view></picker></view>
+  <view class="address-row" wx:if="{{country === '中国'}}"><text class="address-label">省市区</text><picker disabled="{{disabled}}" mode="region" value="{{region}}" custom-item="暂不选择" bindchange="regionChanged" aria-label="{{label + '，选择省市区'}}"><view class="address-choice">{{region[0] ? region[0] + ' ' + region[1] + ' ' + region[2] : '选择省市区'}} ›</view></picker></view>
+  <view class="address-row" wx:else><text class="address-label">当地地区</text><view class="foreign-region"><input wx:for="{{['省/州', '市/县', '区/地区']}}" wx:key="index" disabled="{{disabled}}" value="{{region[index]}}" placeholder="{{item}}" aria-label="{{label + '，' + item}}" data-index="{{index}}" bindinput="inputRegion" maxlength="40" /></view></view>
+  <view class="address-row"><text class="address-label">详细地址</text><input disabled="{{disabled}}" value="{{detail}}" placeholder="街道、村镇等（选填）" aria-label="{{label + '，详细地址'}}" bindinput="inputDetail" maxlength="{{limit}}" /></view>
+  <view class="legacy-address" wx:if="{{legacy}}"><text>原记录：{{legacy}}</text><text>重新选择后替换，未修改则保留原文。</text></view>
+  <button class="clear-address" wx:if="{{value}}" disabled="{{disabled}}" bindtap="clear" aria-label="{{'清空' + label}}">清空地点</button>
+</view>

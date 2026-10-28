@@ -130,3 +130,25 @@ test('有效头像保留图片区，农历精度与已填资料不合并为缺�
   const text = values(plan); assert.match(text, /农历 1980年/); assert.match(text, /完整出生地点/);
   assert.ok(plan.pages.flatMap(p => p.ops).filter(op => op.type === 'text' && op.value.startsWith('未填写：')).every(op => !op.value.includes('头像') && !op.value.includes('出生日期')));
 });
+test('19项资料谱书保留传统姓名、多地点与长来源，新增出生地不覆盖籍贯', () => {
+  const data = fixture(1);
+  Object.assign(data.persons[0], require('./helpers/person-profile-values'), { lifeStatus: 'deceased', birthPlace: '原籍贯保留', sourceNote: '完整来源。'.repeat(100) });
+  const plan = planFor(data);
+  const text = plan.pages.filter(page => page.kind === 'records').flatMap(page => page.ops.filter(op => op.type === 'text' && op.size === 14).map(op => op.value)).join('');
+  for (const key of Object.keys(require('./helpers/person-profile-values'))) {
+    const value = data.persons[0][key];
+    for (const item of Array.isArray(value) ? value : [value.replace(/\n/g, '')]) assert.ok(text.includes(item), key);
+  }
+  assert.ok(text.includes('籍贯：原籍贯保留')); assert.ok(text.includes('出生地：虚构出生地'));
+});
+
+test('谱书完整呈现现居住地与合并长来源，隐藏旧来源副本并保留祖籍', () => {
+  const data = fixture(1);
+  Object.assign(data.persons[0], { ancestralPlace: '原祖籍记录', currentResidence: '加拿大 / Ontario / Toronto / — / 虚构住址', sourceDescription: '合并来源。'.repeat(180), sourceNote: '旧来源副本', sourceCitation: '旧出处副本' });
+  const plan = planFor(data);
+  const text = plan.pages.filter(page => page.kind === 'records').flatMap(page => page.ops.filter(op => op.type === 'text' && op.size === 14).map(op => op.value)).join('');
+  assert.ok(text.includes('祖籍地：原祖籍记录'));
+  assert.ok(text.includes('现居住地：加拿大 Ontario Toronto 虚构住址'));
+  assert.equal((text.match(/合并来源。/g) || []).length, 180);
+  assert.ok(!text.includes('旧来源副本') && !text.includes('旧出处副本'));
+});

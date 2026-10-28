@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "地点详情",
+  "usingComponents": {
+    "person-address-picker": "../../components/person-address-picker/index"
+  }
+}

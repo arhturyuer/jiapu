@@ -158,7 +158,7 @@ test('人物接口兼容旧公历请求，新增农历字段与状态清理按�
   const end = source.indexOf('\nasync function requireOwnedMedia(', start);
   assert.ok(start >= 0 && end > start);
   const context = {
-    personDate: serverDate, cleanDate: domain.cleanDate, cleanText: domain.cleanText,
+    personProfile: require('../miniprogram/utils/person-profile'), personDate: serverDate, cleanDate: domain.cleanDate, cleanText: domain.cleanText,
     cleanGender: function (value) { return value || 'unknown'; },
     cleanLifeStatus: function (value) { return value || 'unknown'; },
     assert: function (condition, code, message) { if (!condition) throw Object.assign(new Error(message), { code: code }); }

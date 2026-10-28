@@ -14,6 +14,7 @@
     "pages/add-member/index",
     "pages/edit-member/index",
     "pages/member-detail/index",
+    "pages/person-address/index",
     "pages/person-list/index",
     "pages/change-list/index",
     "pages/invite/index",

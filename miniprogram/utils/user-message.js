@@ -37,6 +37,7 @@ const MESSAGE_BY_CODE = {
   NO_CHANGES: '没有可保存的修改，请重新填写后重试',
   PERSON_NAME_REQUIRED: '请填写成员姓名',
   PERSON_GENDER_REQUIRED: '请选择成员性别，已填写的性别不能清空',
+  INVALID_PERSON_PROFILE: '资料格式或长度不正确，请检查填写内容',
   INVALID_PERSON_DATE: '出生或离世时间不正确，请检查日期和闰月选项',
   PERSON_DEATH_BEFORE_BIRTH: '离世时间不能早于出生时间，请检查后重试',
   LIVING_PERSON_DEATH_DATE: '健在成员不能填写离世时间，请检查成员状态',

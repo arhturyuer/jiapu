@@ -200,7 +200,14 @@ function makeBookPlan(doc, snapshot, assets = {}) {
       const value = dates.display(person, prefix);
       if (value) add(label + '：' + value); else missing.push(label + '日期');
     }
-    if (person.birthPlace) add('出生地：' + person.birthPlace); else missing.push('出生地');
+    if (person.birthPlace) add('籍贯：' + person.birthPlace); else missing.push('籍贯');
+    for (const row of require('./shared/person-profile').rows(person, require('./shared/person-profile').KEYS)) {
+      if (['sourceNote', 'sourceCitation', 'sourceDescription'].includes(row.key)) continue;
+      if (['deathLocation', 'burialPlace'].includes(row.key) && person.lifeStatus !== 'deceased') continue;
+      add(row.label + '：' + (['birthLocation', 'deathLocation', 'burialPlace', 'currentResidence'].includes(row.key) ? require('./shared/person-profile').addressText(row.value) : row.value));
+    }
+    const sourceDescription = require('./shared/person-profile').sourceText(person);
+    if (sourceDescription) add('资料来源说明：' + sourceDescription);
     if (person.avatarAssetId && !assets[person._id]) add('头像：已设置，暂不可用');
     else if (!assets[person._id]) missing.push('头像');
     for (const [label, map] of [['父母', model.parents], ['配偶', model.spouses], ['子女', model.children]]) {

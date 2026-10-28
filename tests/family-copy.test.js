@@ -11,7 +11,7 @@ function harness(role = 'viewer') {
   db.put('users', 'actor', { status: 'active', nickName: '虚构用户' });
   db.put('families', 'source', { name: '虚构家谱', description: '家谱简介', surname: '虚', ancestralHome: '虚构祖籍', hallName: '虚构堂号', generationPoem: '甲乙\n丙丁', history: '虚构历史'.repeat(100), familyMotto: '家训', featuredSection: 'familyMotto', status: 'active', proLifetime: true });
   db.put('family_memberships', 'source-member', { familyId: 'source', userId: 'actor', role, status: 'active' });
-  db.put('persons', 'p1', { familyId: 'source', name: '同名', gender: 'male', bio: '完整简介', status: 'active', avatarAssetId: 'photo', birthDate: '1980-01-01', birthDateInfo: { calendar: 'lunar', precision: 'day', year: 1980, month: 1, day: 1 }, birthDateRange: { start: '1980-01-01', end: '1980-01-01' } });
+  db.put('persons', 'p1', { ...require('./helpers/person-profile-values'), lifeStatus: 'deceased', familyId: 'source', name: '同名', gender: 'male', bio: '完整简介', status: 'active', avatarAssetId: 'photo', birthDate: '1980-01-01', birthDateInfo: { calendar: 'lunar', precision: 'day', year: 1980, month: 1, day: 1 }, birthDateRange: { start: '1980-01-01', end: '1980-01-01' } });
   db.put('persons', 'p2', { familyId: 'source', name: '同名', gender: 'female', status: 'active' });
   db.put('persons', 'p3', { familyId: 'source', name: '孩子', gender: 'unknown', status: 'active' });
   for (const [id, type, from, to, order] of [['r1', 'spouse', 'p1', 'p2'], ['r2', 'parent_child', 'p1', 'p3', 0], ['r3', 'parent_child', 'p2', 'p3', 0]]) db.put('relations', id, { familyId: 'source', type, fromPersonId: from, toPersonId: to, status: 'active', ...(order === undefined ? {} : { childOrder: order }) });
@@ -68,6 +68,7 @@ test('三种角色可复制，原谱资料、日期、排行和头像完整且�
     const person = persons.find(p => p.gender === 'male');
     assert.deepEqual(person.birthDateInfo, h.db.get('persons', 'p1').birthDateInfo);
     assert.deepEqual(person.birthDateRange, h.db.get('persons', 'p1').birthDateRange);
+    for (const key of require('../miniprogram/utils/person-profile').KEYS) assert.deepEqual(person[key], h.db.get('persons', 'p1')[key]);
     assert.equal(person.bio, '完整简介'); assert.notEqual(person._id, 'p1');
     const image = h.db.get('media_assets', person.avatarAssetId);
     assert.equal(image.ownerId, 'actor'); assert.notEqual(image.fileId, h.db.get('media_assets', 'photo').fileId);

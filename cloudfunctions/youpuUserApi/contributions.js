@@ -1,8 +1,10 @@
 const familyProfile = require('./family-profile');
+const personProfile = require('./pdf-shared/person-profile');
 const crypto = require('crypto');
 const date = require('./pdf-shared/person-date');
 const ACTIONS = new Set(['family.create', 'family.update', 'person.create_related', 'person.update', 'person.delete', 'relation.link_existing', 'relation.remove', 'relation.reorder_children', 'relation.reorder_spouses']);
 const LABELS = { name: '姓名', gender: '性别', birth: '出生时间', death: '离世时间', lifeStatus: '在世状态', birthPlace: '籍贯', bio: '人物简介', avatarAssetId: '头像' };
+Object.assign(LABELS, personProfile.LABELS);
 const drafts = new WeakMap();
 function append(scope, personIds, changes) {
   if (!changes.length) return;
@@ -12,15 +14,17 @@ function append(scope, personIds, changes) {
   drafts.set(scope, draft);
 }
 function text(person, field) {
+  if (field === 'sourceDescription') return personProfile.sourceText(person) || '不详';
   if (field === 'birth' || field === 'death') return date.display(person, field) || '不详';
   if (field === 'gender') return { male: '男', female: '女', unknown: '不详' }[person[field]] || '不详';
   if (field === 'lifeStatus') return { living: '健在', deceased: '已故', unknown: '不详' }[person[field]] || '不详';
-  return String(person[field] || '') || '不详';
+  return (Array.isArray(person[field]) ? person[field].join('、') : String(person[field] || '')) || '不详';
 }
 function person(scope, before, after) {
   const target = after || before;
   const changes = [];
   for (const field of Object.keys(LABELS)) {
+    if (['sourceNote', 'sourceCitation'].includes(field)) continue;
     const oldValue = before ? text(before, field) : '不详';
     const newValue = after ? text(after, field) : '不详';
     if (field === 'avatarAssetId') {

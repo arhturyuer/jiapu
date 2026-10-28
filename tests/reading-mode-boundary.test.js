@@ -65,7 +65,7 @@ for (const name of ['tree', 'example']) {
   });
 }
 
-for (const name of ['add-member', 'edit-member']) {
+for (const name of ['add-member']) {
   for (const elderMode of [false, true]) {
     test(name + (elderMode ? '长辈模式持续显示保存结果' : '普通模式保留原成功提示和自动返回时机'), async function (t) {
       t.mock.timers.enable({ apis: ['setTimeout'] });

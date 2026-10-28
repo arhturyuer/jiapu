@@ -1,9 +1,10 @@
 const domain = require('./domain');
+const personProfile = require('./person-profile');
 const personDate = require('./person-date');
 const PERSON_FIELDS = ['_id', 'name', 'gender', 'lifeStatus', 'birthDate', 'deathDate', 'birthDateInfo', 'deathDateInfo', 'birthDateRange', 'deathDateRange', 'birthPlace', 'bio', 'avatarAssetId', 'spouseDisplayOrder'];
 function fields(row, keys) { return Object.fromEntries(keys.filter(key => row[key] !== undefined).map(key => [key, row[key]])); }
 function familyPerson(person) {
-  const result = fields(person, PERSON_FIELDS);
+  const result = Object.assign(fields(person, PERSON_FIELDS), personProfile.project(person));
   result.birthDateRange = personDate.effectiveRange(person, 'birth');
   result.deathDateRange = personDate.effectiveRange(person, 'death');
   return result;
@@ -19,6 +20,7 @@ function familyRelation(relation) {
 function examplePerson(person) {
   const source = person || {};
   return {
+    ...personProfile.normalize(source, true),
     _id: domain.cleanText(source._id, 80), name: domain.cleanText(source.name, 30),
     gender: ['male', 'female', 'unknown'].includes(source.gender) ? source.gender : 'unknown',
     lifeStatus: ['living', 'deceased', 'unknown'].includes(source.lifeStatus) ? source.lifeStatus : 'unknown',

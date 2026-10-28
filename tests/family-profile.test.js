@@ -88,7 +88,7 @@ test('完整备份家谱信息保留新增资料和重点，旧记录按缺省�
   const source = fs.readFileSync('cloudfunctions/youpuJobs/index.js', 'utf8');
   const body = source.slice(source.indexOf('async function familyBackupDataset('), source.indexOf('async function buildFamilyBackup('));
   let family = { name: '虚构备份', history: '一段历史\n第二段', familyMotto: '家训', featuredSection: 'history' };
-  const context = { Buffer, Date, maybeGet: async () => family, listAllForExport: async () => [], toCsv: () => '' };
+  const context = { require: require('node:module').createRequire(require('node:path').resolve('cloudfunctions/youpuJobs/index.js')), Buffer, Date, maybeGet: async () => family, listAllForExport: async () => [], toCsv: () => '' };
   vm.runInNewContext(body + '; result = familyBackupDataset;', context);
   let result = await context.result({ familyId: 'family' });
   let exported = JSON.parse(result.baseEntries.find(entry => entry.name === '家谱信息.json').content.toString());

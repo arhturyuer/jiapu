@@ -210,7 +210,7 @@ test('完整家庭备份导出字段前后值与审核姓名，旧记录留空�
     { actorName: '审核人', action: 'change.approve', summary: '通过修改申请', contribution: { authorId: 'private-author', authorName: '小王', reviewerId: 'private-reviewer', reviewerName: '小雨', changes: [{ objectName: '王五', label: '人物简介', before: '旧简介', after: '新简介，含标点\n含换行' }] } },
     { actorName: '早期家人', action: 'person.update', summary: '早期摘要' }
   ];
-  const context = { Buffer, Date, maybeGet: async () => ({ name: '虚构家谱', status: 'active' }), listAllForExport: async name => name === 'audit_logs' ? history : [] };
+  const context = { require: require('node:module').createRequire(require('node:path').resolve('cloudfunctions/youpuJobs/index.js')), Buffer, Date, maybeGet: async () => ({ name: '虚构家谱', status: 'active' }), listAllForExport: async name => name === 'audit_logs' ? history : [] };
   vm.runInNewContext(source.slice(source.indexOf('function csvCell('), source.indexOf('function safeFileName(')) + source.slice(source.indexOf('async function familyBackupDataset('), source.indexOf('async function buildFamilyBackup(')), context);
   const dataset = await context.familyBackupDataset({ familyId: 'family' });
   const csv = dataset.baseEntries.find(entry => entry.name === '完整变更历史.csv').content.toString('utf8');

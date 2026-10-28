@@ -1,0 +1,8 @@
+.address-page { max-width:720px; margin:auto; padding-bottom:calc(32px + env(safe-area-inset-bottom)); box-sizing:border-box; }
+.address-card { padding:16px; }
+.address-details { display:block; margin-top:20px; }
+.address-note { display:block; margin-top:16px; font-size:var(--reading-small,14px); color:#65706A; }
+.address-error { display:block; margin:16px 0; color:#B43D3D; white-space:pre-wrap; }
+.address-actions { display:flex; gap:12px; margin-top:20px; }
+.address-actions button { flex:1; min-width:0; min-height:44px; margin:0; white-space:normal; }
+.reading-elder .address-actions button { min-height:60px; }

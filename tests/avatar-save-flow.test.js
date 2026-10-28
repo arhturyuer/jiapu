@@ -10,7 +10,8 @@ function loadPage(relativePath, app) {
   global.Page = function (value) { definition = value; };
   const modulePath = require.resolve(relativePath);
   delete require.cache[modulePath];
-  require(modulePath);
+  if (relativePath.includes('edit-member')) definition = require('../miniprogram/utils/person-editor')(app || {});
+  else require(modulePath);
   global.getApp = previousGetApp;
   global.Page = previousPage;
   return definition;
@@ -59,6 +60,7 @@ test('成员头像独立保存，后续资料申请不重复携带头像', async
     return Promise.resolve({ pending: true });
   };
   const page = createPage(loadPage('../miniprogram/pages/edit-member/index'), {
+    editing: true, currentRole: 'member',
     personId: 'person-1',
     familyId: 'family-1',
     name: '赵东明',
@@ -68,7 +70,9 @@ test('成员头像独立保存，后续资料申请不重复携带头像', async
     bio: '',
     lifeStatus: 'unknown'
   });
+  page.finishEditing = function () {};
   page._initialForm = {
+    ...Object.fromEntries(require('../miniprogram/utils/person-profile').KEYS.map(key => [key, ['artNames', 'aliases'].includes(key) ? '[]' : ''])),
     name: '赵东明', gender: 'male', birthDate: '', birthPlace: '', bio: '', lifeStatus: 'unknown'
   };
 
@@ -229,4 +233,16 @@ test('表单状态只在脏数据存在时启用离开提醒', function () {
   assert.equal(wxState.calls.disable, 1);
   assert.equal(page._hasUnsavedChanges, false);
   wxState.restore();
+});
+
+test('人物头像保存重试失败仍有toast，保留待保存头像供再次重试', async function (t) {
+  const wxState = installWx(); t.after(() => wxState.restore());
+  const api = require('../miniprogram/utils/api');
+  t.mock.method(api, 'call', async function () { throw new Error('fixture save failure'); });
+  const page = createPage(loadPage('../miniprogram/pages/edit-member/index'), { editing: true, currentRole: 'admin', personId: 'person-1' });
+  page._pendingAvatarMedia = { assetId: 'fixture-avatar', previewUrl: 'fixture://avatar', moderationStatus: 'approved', ready: true };
+  page.retryAvatarSave(); await new Promise(setImmediate);
+  assert.equal(page.data.avatarState, 'failed'); assert.equal(page.data.savingAvatar, false);
+  assert.equal(page._pendingAvatarMedia.assetId, 'fixture-avatar');
+  assert.ok(wxState.calls.toast.includes('头像保存失败'));
 });

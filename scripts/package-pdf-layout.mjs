@@ -21,6 +21,7 @@ function collect(file) {
 collect(resolve(source, 'graph-layout.js'));
 collect(resolve(source, 'tree-poster-style.js'));
 collect(resolve(source, 'pdf-layout-snapshot.js'));
+collect(resolve(source, 'person-profile.js'));
 const hashes = {};
 for (const name of [...files].sort()) {
   const data = readFileSync(resolve(source, name));
@@ -35,13 +36,17 @@ for (const name of [...files].sort()) {
     }
   }
 }
+const personProfile = readFileSync(resolve(source, 'person-profile.js'));
+const apiProfile = resolve(root, 'cloudfunctions/youpuUserApi/person-profile.js');
+if (checking) { if (!personProfile.equals(readFileSync(apiProfile))) throw new Error('人物字段定义不同步'); }
+else writeFileSync(apiProfile, personProfile);
 const manifest = JSON.stringify(hashes, null, 2) + '\n';
 for (const target of targets) {
   if (checking) {
     if (readFileSync(resolve(target, 'manifest.json'), 'utf8') !== manifest) throw new Error('PDF 布局指纹不同步');
   } else writeFileSync(resolve(target, 'manifest.json'), manifest);
 }
-for (const name of ['pdf-graph-source.js', 'domain.js', 'person-date.js']) {
+for (const name of ['pdf-graph-source.js', 'domain.js', 'person-date.js', 'person-profile.js']) {
   const data = readFileSync(resolve(root, 'cloudfunctions/youpuUserApi', name));
   const destination = resolve(root, 'cloudfunctions/youpuJobs/pdf/source', name);
   if (checking) {

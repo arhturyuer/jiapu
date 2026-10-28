@@ -1,4 +1,7 @@
 {
-  "navigationBarTitleText": "成员详情",
-  "enablePullDownRefresh": true
+  "navigationBarTitleText": "人物资料",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "person-date-picker": "../../components/person-date-picker/index"
+  }
 }

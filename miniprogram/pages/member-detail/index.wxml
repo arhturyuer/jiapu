@@ -1,38 +1,33 @@
-
+<import src="../../templates/person-field-templates.wxml" />
 <view class="reading-root {{elderMode ? 'reading-elder' : ''}} {{readingLarge ? 'reading-large' : ''}}" style="{{readingStyle}}{{readingDockStyle}}">
-<view class="loading-panel" wx:if="{{loading}}"><view aria-hidden="true" class="loading-dot"></view><text>正在读取资料...</text></view>
-<view class="page-shell" wx:elif="{{error}}"><view class="empty-panel"><view class="empty-mark">!</view><text class="empty-title">无法打开人物资料</text><text class="empty-description">{{error}}</text><button class="secondary-button" bindtap="loadPerson">重新加载</button></view></view>
-<view class="detail-page page-shell" wx:elif="{{person}}">
-  <view class="hero-card surface-card">
-    <image class="hero-avatar gender-avatar {{person.genderClass}}" wx:if="{{person.avatar}}" src="{{person.avatar}}" mode="aspectFill"></image>
-    <view class="hero-avatar hero-placeholder gender-avatar {{person.genderClass}}" wx:else>{{person.initial}}</view>
-    <text class="hero-name">{{person.name}}</text>
-    <view class="hero-tags">
-      <text class="status-tag gender-badge {{person.genderClass}}">{{person.genderText}}</text>
-      <text class="status-tag">{{person.lifeText}}</text>
-    </view>
-    <button class="secondary-button perspective-button" bindtap="viewFromPerson">从他/她看家谱</button>
-  </view>
-
+<view class="loading-panel" wx:if="{{loading}}"><view aria-hidden="true" class="loading-dot"></view><text>正在读取资料…</text></view>
+<view class="page-shell" wx:elif="{{error}}"><view class="empty-panel"><text class="empty-title">无法打开人物资料</text><text class="empty-description">{{error}}</text><button class="secondary-button" bindtap="loadPerson">重新加载</button></view></view>
+<view class="detail-page page-shell" wx:elif="{{person && !editing}}">
+<view class="hero-card surface-card" id="person-summary">
+  <view class="hero-summary"><image class="hero-avatar gender-avatar {{person.genderClass}}" wx:if="{{person.avatar}}" src="{{person.avatar}}" mode="aspectFill" binderror="avatarError" aria-label="{{person.name + '的头像'}}" /><view class="hero-avatar hero-placeholder gender-avatar {{person.genderClass}}" wx:else>{{person.initial}}</view><view class="hero-copy"><text class="hero-name">{{person.name}}</text><view class="hero-tags"><text class="status-tag gender-badge {{person.genderClass}}">{{person.genderText}}</text><text class="status-tag">{{person.lifeText}}</text></view></view></view>
+</view>
+<view class="result-notice" wx:if="{{resultText}}" aria-role="status">{{resultText}}</view>
+<view class="detail-section" wx:if="{{nameRows.length}}"><view class="section-heading"><text class="section-title">姓名与字辈</text></view><view class="info-card surface-card"><view class="info-row" wx:for="{{nameRows}}" wx:key="key"><text class="info-label">{{item.key === 'aliases' ? '曾用名' : item.label}}</text><text class="info-value" selectable="true">{{item.value}}</text></view></view></view>
+<view class="detail-section"><view class="section-heading"><text class="section-title">生卒与地点</text></view><view class="info-card surface-card">
+<view class="info-row"><text class="info-label">出生时间</text><text class="info-value" selectable="true">{{person.birthDateText || '暂未填写'}}</text></view>
+<view class="info-row" wx:if="{{person.birthLocation}}"><text class="info-label">出生地</text><text class="info-value" selectable="true">{{person.birthLocation}}</text></view>
+<view class="info-row"><text class="info-label">籍贯</text><text class="info-value" selectable="true">{{person.birthPlace || '暂未填写'}}</text></view>
+<view class="info-row" wx:if="{{person.ancestralPlace}}"><text class="info-label">祖籍地</text><text class="info-value" selectable="true">{{person.ancestralPlace}}</text></view>
+<view class="info-row" wx:if="{{person.currentResidence}}"><text class="info-label">现居住地</text><text class="info-value" selectable="true">{{person.currentResidence}}</text></view>
+<view class="info-row" wx:if="{{person.lifeStatus === 'deceased'}}"><text class="info-label">离世时间</text><text class="info-value" selectable="true">{{person.deathDateText || '暂未填写'}}</text></view>
+<view class="info-row" wx:if="{{person.lifeStatus === 'deceased' && person.deathLocation}}"><text class="info-label">离世地点</text><text class="info-value" selectable="true">{{person.deathLocation}}</text></view>
+<view class="info-row" wx:if="{{person.lifeStatus === 'deceased' && person.burialPlace}}"><text class="info-label">安葬地</text><text class="info-value" selectable="true">{{person.burialPlace}}</text></view>
+</view></view>
+<view class="detail-section"><view class="section-heading"><text class="section-title">人物简介</text></view><view class="prose-card surface-card"><text selectable="true">{{person.bio || '暂未填写'}}</text></view></view>
   <view class="detail-section">
-    <view class="section-heading"><text class="section-title">基本资料</text></view>
-    <view class="info-card surface-card">
-      <view class="info-row"><text class="info-label">出生时间</text><text class="info-value">{{person.birthDateText || '暂未填写'}}</text></view>
-      <view class="info-row" wx:if="{{person.lifeStatus === 'deceased'}}"><text class="info-label">离世时间</text><text class="info-value">{{person.deathDateText || '暂未填写'}}</text></view>
-      <view class="info-row"><text class="info-label">籍贯</text><text class="info-value">{{person.birthPlace || '暂未填写'}}</text></view>
-      <view class="info-row info-row-last"><text class="info-label">人物简介</text><text class="info-value bio-value">{{person.bio || '暂未填写'}}</text></view>
-    </view>
-  </view>
-
-  <view class="detail-section">
-    <view class="section-heading"><text class="section-title">直接关系</text><text class="muted-text">{{relatives.length}} 人</text></view>
+    <view class="section-heading relation-heading"><view class="relation-heading-copy"><text class="section-title">直接关系</text></view><button wx:if="{{canEdit}}" class="inline-button" bindtap="addRelative"><text>添加亲属</text></button></view>
     <view class="relation-list surface-card" wx:if="{{relatives.length}}">
       <view class="relation-swipe" wx:for="{{relatives}}" wx:key="relationId">
         <view data-reading-control="true" aria-role="button" aria-hidden="{{openRelationId !== item.relationId}}" class="relation-remove-action {{removingRelationId !== '' ? 'disabled' : ''}}" wx:if="{{isAdmin && !elderMode}}" data-relation-id="{{item.relationId}}" catchtap="removeRelation">
           <text class="relation-remove-text">{{removingRelationId === item.relationId ? '移除中' : '移除关系'}}</text>
         </view>
         <view data-reading-control="true" aria-role="button" class="relation-row {{openRelationId === item.relationId ? 'swiped' : ''}}" data-id="{{item.person._id}}" data-relation-id="{{item.relationId}}" bindtouchstart="onRelationTouchStart" bindtouchmove="onRelationTouchMove" bindtouchend="onRelationTouchEnd" bindtouchcancel="onRelationTouchCancel" bindtap="openRelative">
-          <image class="relation-avatar gender-avatar {{item.person.genderClass}}" wx:if="{{item.person.avatar}}" src="{{item.person.avatar}}" mode="aspectFill"></image>
+          <image class="relation-avatar gender-avatar {{item.person.genderClass}}" wx:if="{{item.person.avatar}}" src="{{item.person.avatar}}" binderror="avatarError" data-relative="{{index}}" mode="aspectFill"></image>
           <view class="relation-avatar relation-placeholder gender-avatar {{item.person.genderClass}}" wx:else>{{item.initial}}</view>
           <view class="relation-copy"><view class="relation-name-row"><text class="relation-name">{{item.person.name}}</text><text class="gender-badge {{item.person.genderClass}}">{{item.person.genderText}}</text></view><text class="relation-label">{{item.label}}</text></view>
           <text class="relation-arrow">›</text><button class="desktop-relation-remove" wx:if="{{(isDesktop || elderMode) && isAdmin}}" data-relation-id="{{item.relationId}}" disabled="{{removingRelationId !== ''}}" catchtap="removeRelation">移除关系</button>
@@ -42,14 +37,14 @@
     <view class="empty-relation surface-card" wx:else>还没有录入直接亲属</view>
   </view>
 
-  <view data-reading-control="true" aria-role="button" class="contribution-entry surface-card" bindtap="openContributions"><text>{{contributionText}}</text><text aria-hidden="true">›</text></view>
-
-  <view class="detail-actions" wx:if="{{canEdit}}">
-    <button class="primary-button" bindtap="editPerson">编辑资料</button>
-    <button class="secondary-button" bindtap="addRelative">添加亲属</button>
-    <button class="danger-button" wx:if="{{isAdmin}}" bindtap="deletePerson">删除成员</button>
-  </view>
-  <button class="secondary-button report-button" bindtap="reportPerson">举报资料问题</button>
-  <button class="secondary-button report-button" wx:if="{{person.avatarAssetId}}" bindtap="reportAvatar">举报人物头像</button>
+<view class="detail-section" wx:if="{{person.sourceDescription}}"><view class="section-heading"><text class="section-title">资料来源说明</text></view><view class="prose-card surface-card"><text selectable="true">{{person.sourceDescription}}</text></view></view>
+<view data-reading-control="true" aria-role="button" class="contribution-entry surface-card" bindtap="openContributions"><text>{{contributionText}}</text><text aria-hidden="true">›</text></view>
+<button class="secondary-button report-button" wx:if="{{isAdmin}}" bindtap="openManagement">更多管理</button>
+<button class="secondary-button report-button" wx:if="{{person.avatarAssetId}}" bindtap="reportAvatar">举报人物头像</button>
+<view class="submit-actions read-actions"><button class="secondary-button" bindtap="viewFromPerson" aria-label="从{{person.name}}看家谱"><text>从{{person.name}}看家谱</text></button><button class="primary-button" wx:if="{{canEdit}}" loading="{{permissionChecking}}" disabled="{{permissionChecking}}" bindtap="editPerson">编辑资料</button></view>
 </view>
-</view>
+<view class="form-page page-shell" style="{{editDockStyle}}" wx:elif="{{person && editing}}">
+<view class="editor-heading"><text class="section-title">编辑{{person.name}}的资料</text></view><include src="../../templates/person-form.wxml" /><text class="permission-note" wx:if="{{currentRole !== 'admin'}}">资料修改将提交管理员审核，通过后才会生效。</text>
+<view class="reading-result reading-error" wx:if="{{saveError}}" aria-role="alert"><text>{{saveError}}</text><text wx:if="{{saveProblemId}}" selectable="true">问题编号：{{saveProblemId}}</text><button class="secondary-button" wx:if="{{permissionError}}" bindtap="retryPermission">重新确认权限</button></view>
+<view class="submit-actions"><button class="secondary-button" bindtap="cancelEditing" disabled="{{submitting || uploading || savingAvatar}}">取消</button><button class="primary-button submit-button" loading="{{submitting || permissionChecking}}" disabled="{{!hasFormChanges || submitting || uploading || savingAvatar || permissionChecking || permissionError}}" bindtap="submit">{{submitting ? '正在提交…' : currentRole === 'admin' ? '保存资料' : '提交审核'}}</button></view>
+</view></view>

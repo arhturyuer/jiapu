@@ -1,0 +1,1 @@
+module.exports = { courtesyName: '子明', artNames: ['青山', '南山'], genealogyName: '谱中名', aliases: ['幼名', '旧名'], generationCharacter: '承', ancestralPlace: '湖广麻城', birthLocation: '虚构出生地', deathLocation: '虚构离世地', burialPlace: '虚构安葬地', sourceNote: '旧谱\n口述，尚待核实', sourceCitation: '虚构旧谱第二卷第八页' };

@@ -1,0 +1,13 @@
+.address-editor { font-size:var(--reading-body,16px); min-width:0; }
+.address-row { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+.address-label { flex:0 0 72px; color:#65706A; font-size:var(--reading-small,14px); }
+picker, input, .foreign-region { flex:1; min-width:0; }
+.address-choice, input { min-height:44px; box-sizing:border-box; border:1px solid #D8DED9; border-radius:8px; padding:10px; background:#F3F2EC; }
+.address-choice { overflow-wrap:anywhere; }
+input { width:100%; font-size:inherit; }
+.foreign-region { display:flex; flex-direction:column; gap:6px; }
+.legacy-address { color:#65706A; font-size:var(--reading-small,14px); }
+.legacy-address text { display:block; }
+.clear-address { color:#65706A; font-size:var(--reading-small,14px); background:transparent; padding:6px; min-height:44px; }
+
+.address-elder .address-choice, .address-elder input, .address-elder .clear-address { min-height:60px; }

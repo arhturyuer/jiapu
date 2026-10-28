@@ -37,7 +37,7 @@ function server(role = 'admin') {
     }
   };
   const context = {
-    contributions: require('../cloudfunctions/youpuUserApi/contributions'), db, _: db.command, personDate: serverDate, domain, requestContext: require('../cloudfunctions/youpuUserApi/request-context'),
+    personProfile: require('../miniprogram/utils/person-profile'), contributions: require('../cloudfunctions/youpuUserApi/contributions'), db, _: db.command, personDate: serverDate, domain, requestContext: require('../cloudfunctions/youpuUserApi/request-context'),
     cleanDate: domain.cleanDate, cleanText: domain.cleanText,
     assert: function (condition, code, message) { if (!condition) throw Object.assign(new Error(message), { code }); },
     getOpenid: () => 'fake-actor', userId: () => 'fake-user',
@@ -90,11 +90,16 @@ async function pageFor(t, role = 'admin', elderMode = false) {
   global.getApp = () => app;
   let definition;
   global.Page = value => { definition = value; };
-  const modulePath = require.resolve('../miniprogram/pages/edit-member/index');
+  const modulePath = require.resolve('../miniprogram/utils/person-editor');
   delete require.cache[modulePath];
-  require(modulePath);
+  definition = require(modulePath)(app);
   const page = Object.assign({}, definition, { data: structuredClone(definition.data) });
   page.setData = function (patch, callback) { Object.assign(this.data, patch); if (callback) callback(); };
+  page.loadPerson = page.loadDraft;
+  page.data.editing = true;
+  page.measureEditorDock = function () {};
+  page.onUnload = function () { this._unloaded = true; };
+  page.finishEditing = function (data) { this.data.resultText = data.pending ? '已提交管理员审核' : '资料已保存'; };
   page.data.personId = 'fake-person';
   page.data.elderMode = elderMode;
   let nextId = 0;
@@ -218,7 +223,7 @@ test('普通成员日期修改进入审核，人物原值保持且刷新角标',
   assert.deepEqual(requests[0].payload.changes.deathDateInfo, death[1]);
   assert.equal(calls.cache.length, 0);
   assert.equal(calls.badge, 1);
-  assert.match(calls.toasts[0], /管理员审核/);
+  assert.match(page.data.resultText, /管理员审核/);
   service.setRole('admin');
   await service.review({ changeRequestId: requests[0]._id, decision: 'approve', requestId: 'approve-date' });
   const approved = service.db.get('persons', 'fake-person');
@@ -248,7 +253,7 @@ test('旧公历字段请求仍可写入，修改非日期字段不清空结构�
 });
 
 test('普通模式与长辈模式共用可见保存错误，问题编号可选中', function () {
-  const template = fs.readFileSync(path.resolve(__dirname, '../miniprogram/pages/edit-member/index.wxml'), 'utf8');
+  const template = fs.readFileSync(path.resolve(__dirname, '../miniprogram/pages/member-detail/index.wxml'), 'utf8');
   assert.match(template, /wx:if="\{\{saveError\}\}"/);
   assert.match(template, /saveProblemId[\s\S]*selectable="true"/);
   assert.doesNotMatch(template, /wx:if="\{\{elderMode && saveError\}\}"/);

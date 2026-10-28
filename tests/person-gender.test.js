@@ -57,7 +57,7 @@ test('新建成员契约要求明确性别并保留存量未知性别', function
   const api = fs.readFileSync(path.join(root, 'cloudfunctions/youpuUserApi/index.js'), 'utf8');
   const createPage = fs.readFileSync(path.join(root, 'miniprogram/pages/create-family/index.js'), 'utf8');
   const addTemplate = fs.readFileSync(path.join(root, 'miniprogram/pages/add-member/index.wxml'), 'utf8');
-  const editTemplate = fs.readFileSync(path.join(root, 'miniprogram/pages/edit-member/index.wxml'), 'utf8');
+  const editTemplate = fs.readFileSync(path.join(root, 'miniprogram/templates/person-form.wxml'), 'utf8');
   assert.match(api, /PERSON_GENDER_REQUIRED/);
   assert.match(api, /assertKnownGender\(firstPerson\.gender\)/);
   assert.match(api, /if \(spouseName\) assertKnownGender\(spouseGender\)/);

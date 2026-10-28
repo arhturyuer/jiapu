@@ -7,8 +7,9 @@
   "kinship.js": "df8ad0619e3c6b4ebe6247a0a9ece33d90372688996575d9c8864fe600d325f2",
   "node-presentation.js": "e1c7e7fed81795b91c80c55ed98f1992619f706f44b5d6f7c14b3448858a8837",
   "pdf-layout-snapshot.js": "fb0a8c8893be74d37eb4f176c1bebf46d996581a33e4cecbf27a434537197b38",
-  "person-date.js": "91e1f123506d496a3f761dbe36c37da3ccf2103cd3022ec6a612c017ca0854b7",
+  "person-date.js": "54e7f5b59f1d60a5f9b3539a43e9b2dbef484db137261747b1c580fbb0e05d88",
   "person-gender.js": "422b3f6d291821e167005a89c1da63df53b00aa2531b4d83fee3b58fd5d838e3",
+  "person-profile.js": "2dc008b4dd7386bf9d4a630a7fca9748a95138f2c96f80d5c8fca94c6df42137",
   "spouse-order.js": "cee516b9178ab7e5ee63a1efcc01657120a9417759c16c93c10c0a9c9089c9ab",
   "tree-poster-style.js": "d9bc049b0b8c0be3112c45213ebf112bda0dc58f66bc0ee53b109baeffd4444d"
 }

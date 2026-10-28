@@ -48,7 +48,7 @@ function setup(t, pageName, elderMode) {
   return { page, picker, native, events, flush };
 }
 
-for (const pageName of ['edit-member', 'add-member']) {
+for (const pageName of ['member-detail', 'add-member']) {
   for (const elderMode of [false, true]) {
     test(pageName + ' 日期确认不恢复原焦点或键盘，长辈模式=' + elderMode, function (t) {
       const { page, picker, native, events, flush } = setup(t, pageName, elderMode);
@@ -78,7 +78,7 @@ for (const pageName of ['edit-member', 'add-member']) {
 }
 
 test('取消不修改日期，清空确认释放输入限制且不恢复键盘', function (t) {
-  const { page, picker, native, events, flush } = setup(t, 'edit-member', false);
+  const { page, picker, native, events, flush } = setup(t, 'member-detail', false);
   const original = structuredClone(page.data.birthDraft);
   picker.open(); flush();
   picker.data.working.year = '2005';
@@ -93,7 +93,7 @@ test('取消不修改日期，清空确认释放输入限制且不恢复键盘',
 });
 
 test('校验失败保持弹层和输入限制，不提交日期或调起键盘', function (t) {
-  const { page, picker, native, events, flush } = setup(t, 'edit-member', false);
+  const { page, picker, native, events, flush } = setup(t, 'member-detail', false);
   picker.open(); flush();
   picker.data.working = { calendar: 'solar', precision: 'day', year: '1900', month: '2', day: '29', isLeapMonth: false };
   picker.confirm();
@@ -120,9 +120,9 @@ test('日期确认和取消捕获点击，两页文本控件在弹层内禁用',
   const picker = fs.readFileSync(path.join(root, 'components/person-date-picker/index.wxml'), 'utf8');
   assert.match(picker, /<button catchtap="confirm">确定<\/button>/);
   assert.doesNotMatch(picker, /bindtap="(?:confirm|close)"/);
-  for (const page of ['edit-member', 'add-member']) {
-    const template = fs.readFileSync(path.join(root, 'pages', page, 'index.wxml'), 'utf8');
-    for (const control of template.match(/<(?:input|textarea)\b[^>]*>/g)) assert.match(control, /disabled="\{\{datePickerOpen\}\}"/);
+  for (const page of ['member-detail', 'add-member']) {
+    const template = fs.readFileSync(path.join(root, 'pages', page, 'index.wxml'), 'utf8') + fs.readFileSync(path.join(root, 'templates/person-form.wxml'), 'utf8') + fs.readFileSync(path.join(root, 'templates/person-field-templates.wxml'), 'utf8');
+    for (const control of template.match(/<(?:input|textarea)\b[^>]*>/g)) assert.match(control, /disabled="\{\{datePickerOpen(?: \|\| [a-zA-Z]+)*\}\}"/);
     for (const control of template.match(/<person-date-picker\b[^>]*>/g)) assert.match(control, /bindvisibilitychange="onDatePickerVisibilityChange"/);
   }
 });

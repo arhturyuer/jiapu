@@ -221,5 +221,14 @@ test('大字底栏按实际高度留白，避免将页面宽度换算成错误�
   reading.measureDock(page);
   await new Promise(function (resolve) { setTimeout(resolve, 10); });
   assert.equal(page.data.readingDockStyle, '--reading-dock-space:364px;');
+  page.route = 'pages/member-detail/index';
+  height = 56;
+  page.setData({ editing: false });
+  await new Promise(function (resolve) { setTimeout(resolve, 10); });
+  assert.equal(page.data.readingDockStyle, '--reading-dock-space:80px;');
+  height = 72;
+  page.setData({ elderMode: true });
+  await new Promise(function (resolve) { setTimeout(resolve, 10); });
+  assert.equal(page.data.readingDockStyle, '--reading-dock-space:96px;');
   reading.detach(page);
 });

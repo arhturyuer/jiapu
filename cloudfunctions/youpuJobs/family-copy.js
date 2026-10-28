@@ -224,7 +224,7 @@ function createWorker(options) {
         if (clock() - start > 720000) return defer(task, token);
         const group = dataset.persons.slice(offset, offset + BATCH_SIZE);
         await write(task, token, async function (tx) {
-          for (const person of group) await tx.collection('persons').doc(id(task, 'pcopy', person._id)).set({ data: Object.assign(fields(person, ['name', 'gender', 'birthPlace', 'bio', 'lifeStatus', 'birthDate', 'birthDateInfo', 'birthDateRange', 'deathDate', 'deathDateInfo', 'deathDateRange']), {
+          for (const person of group) await tx.collection('persons').doc(id(task, 'pcopy', person._id)).set({ data: Object.assign(fields(person, ['name', 'gender', 'birthPlace', 'bio', 'lifeStatus', 'birthDate', 'birthDateInfo', 'birthDateRange', 'deathDate', 'deathDateInfo', 'deathDateRange'].concat(require('./pdf/shared/person-profile').KEYS)), {
             spouseDisplayOrder: Array.isArray(person.spouseDisplayOrder) ? person.spouseDisplayOrder.map(personId => id(task, 'pcopy', personId)) : [],
             familyId: task.targetFamilyId, avatarAssetId: '', status: 'active', createdBy: task.userId, createdAt: db.serverDate(), updatedAt: db.serverDate()
           }) });
