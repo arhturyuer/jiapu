@@ -42,6 +42,7 @@ if (name === 'node-stub' && /check(?:-docs)?\\.mjs$/.test(args[0] || '')) {
   const result = cp.spawnSync(${JSON.stringify(process.execPath)}, args, {stdio:'inherit', env:process.env});
   process.exit(result.status || (result.error ? 1 : 0));
 }
+if (name === 'node-stub' && (args[0] || '').endsWith('package-graph-browse.mjs')) process.exit(process.env.FAIL_STAGE === 'graph-browse' ? 26 : 0);
 if (name === 'node-stub' && (args[0] || '').endsWith('package-person-profile.mjs')) process.exit(process.env.FAIL_STAGE === 'person-profile' ? 25 : 0);
 if (name === 'node-stub' && (args[0] || '').endsWith('package-family-profile.mjs')) process.exit(process.env.FAIL_STAGE === 'family-profile' ? 24 : 0);
 if (name === 'node-stub' && (args[0] || '').endsWith('package-contributions.mjs')) process.exit(process.env.FAIL_STAGE === 'contributions' ? 23 : 0);
@@ -82,6 +83,7 @@ test('本地检查无本机配置或凭据运行，包含新文件并排除依�
   const { result, calls } = f.run();
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.ok(calls.some(function (call) { return call.args[0] === '--check' && call.args[1].endsWith('example.mjs'); }));
+  assert.ok(calls.some(function (call) { return (call.args[0] || '').endsWith('package-graph-browse.mjs') && call.args[1] === '--check'; }));
   assert.ok(calls.some(function (call) { return call.args[0] === '--test'; }));
   assert.ok(calls.some(function (call) { return call.args[0] === '--test' && call.args[1] === '--test-concurrency=4'; }));
   assert.ok(calls.some(function (call) { return call.name === 'pnpm-stub' && call.args[1] === 'typecheck' && call.cwd === path.join(f.root, 'admin'); }));
@@ -119,7 +121,7 @@ test('检查并发默认四个，可降低至一个，非法或超过四个在�
 
 test('语法、文档、测试和后台检查失败均阻止后续阶段并传播退出状态', function (t) {
   const f = fixture(t);
-  for (const [stage, code] of [['syntax', 17], ['spouse', 22], ['family-profile', 24], ['layout', 20], ['membership', 21], ['tests', 18], ['admin', 19]]) {
+  for (const [stage, code] of [['syntax', 17], ['spouse', 22], ['family-profile', 24], ['graph-browse', 26], ['layout', 20], ['membership', 21], ['tests', 18], ['admin', 19]]) {
     const { result, calls } = f.run([], { FAIL_STAGE: stage });
     assert.equal(result.status, code);
     if (stage !== 'admin') assert.ok(!calls.some(function (call) { return call.name === 'pnpm-stub'; }));

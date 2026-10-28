@@ -1314,6 +1314,7 @@ function layoutGraph(personsInput, relationsInput, options) {
         const x = unit.x + unit.memberOffsets[person._id];
         const y = metrics.marginY + generation * metrics.gapY;
         const node = Object.assign({}, personGenderDisplay.decorate(person), childRanks.byPerson[person._id] || {}, {
+          generation: generation - (generationKeys[0] || 0) + 1,
           x: x,
           y: y,
           width: width,

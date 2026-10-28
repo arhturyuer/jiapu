@@ -270,8 +270,7 @@ Page(launchAd.wrap(graphGesturePage.wrap({
     return { scale: typeof this._currentGraphScale === 'number' ? this._currentGraphScale : this.data.graphScale, x: typeof this._currentGraphX === 'number' ? this._currentGraphX : this.data.graphX, y: typeof this._currentGraphY === 'number' ? this._currentGraphY : this.data.graphY };
   },
   commitGraphTransform: function (transform) {
-    this._currentGraphScale = transform.scale; this._currentGraphX = transform.x; this._currentGraphY = transform.y;
-    this.setData({ graphGestureConfig: graphGesturePage.config(this, transform), graphScale: transform.scale, graphX: transform.x, graphY: transform.y, graphZoomClass: graphViewport.zoomClassForScale(this.getGraphDisplayScale(transform.scale), this.data.graphZoomClass) });
+    this.setData(graphGesturePage.transformPatch(this, transform));
   },
   getGraphDisplayScale: function (scale) { return scale * this.getGraphViewport().rpxToPx / 0.5; },
   getGraphViewport: function () {
@@ -312,7 +311,7 @@ Page(launchAd.wrap(graphGesturePage.wrap({
     const viewpoint = this.data.rawPersons.find(function (person) { return person._id === viewpointId; });
     const self = this;
     this._lastLayout = result;
-    this.setData(Object.assign({ selectedKinship: this.data.showMemberSheet ? kinship.memberKinshipCard(kinshipDetails, selectedPersonId, viewpoint ? viewpoint.name : '', this.data.rawPersons) : null, nodes: result.nodes, lines: result.lines, junctions: result.junctions || [], crossings: result.crossings || [], canvasWidth: result.width, canvasHeight: result.height, viewpointName: viewpoint ? viewpoint.name : '', hiddenBranchCount: result.hiddenCount || 0, canExpandAll: (result.hiddenCount || 0) > 0 && this.data.rawPersons.length <= MAX_INTERACTIVE_NODES }, optionsValue.statePatch || {}), function () {
+    this.setData(Object.assign({ selectedKinship: this.data.showMemberSheet ? kinship.memberKinshipCard(kinshipDetails, selectedPersonId, viewpoint ? viewpoint.name : '', this.data.rawPersons) : null, generationMarkers: graphViewport.generationMarkers(result, this.data.graphContentScale), nodes: result.nodes, lines: result.lines, junctions: result.junctions || [], crossings: result.crossings || [], canvasWidth: result.width, canvasHeight: result.height, viewpointName: viewpoint ? viewpoint.name : '', hiddenBranchCount: result.hiddenCount || 0, canExpandAll: (result.hiddenCount || 0) > 0 && this.data.rawPersons.length <= MAX_INTERACTIVE_NODES }, optionsValue.statePatch || {}, optionsValue.preserveViewport ? graphGesturePage.transformPatch(this, this.getGraphTransform()) : {}), function () {
       if (optionsValue.preserveViewport) return;
       if (optionsValue.initialView && (self.createSelectorQuery || wx.createSelectorQuery)) self._graphViewport = null;
       if (mode === 'perspective' && viewpointId) self.fitGraph(viewpointId, false, { minimumFocusScale: 0.6, initialView: optionsValue.initialView }); else self.fitGraph('', true, { initialView: optionsValue.initialView });

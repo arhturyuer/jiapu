@@ -173,3 +173,68 @@ test('尺寸切换后的缩放遵守新视口边界', function () {
   );
   assert.equal(result.scale, 0.2);
 });
+
+test('成员边界排除画布留白，大小图在四向和斜向至少保留半屏或完整图幅', function () {
+  const layouts = [
+    { nodes: [{ x: 100, y: 80, width: 120, height: 160 }] },
+    { nodes: [{ x: 60, y: 40, width: 1800, height: 180 }] },
+    { nodes: [{ x: 60, y: 40, width: 180, height: 2800 }] },
+    { nodes: [{ x: 60, y: 40, width: 1800, height: 2800 }] }
+  ];
+  layouts.forEach(function (layout) {
+    const bounds = viewport.memberBounds(layout);
+    [0.12, 0.32, 0.8, 1.6].forEach(function (scale) {
+      [screen, { width: 900, height: 400, rpxToPx: 1.2 }].forEach(function (size) {
+        [-1e6, 0, 1e6].forEach(function (x) {
+          [-1e6, 0, 1e6].forEach(function (y) {
+            const next = viewport.constrainTransform({ x: x, y: y, scale: scale }, size, bounds);
+            [['x', 'left', 'right', 'width'], ['y', 'top', 'bottom', 'height']].forEach(function (axis) {
+              const start = next[axis[0]] + bounds[axis[1]] * size.rpxToPx * scale;
+              const end = next[axis[0]] + bounds[axis[2]] * size.rpxToPx * scale;
+              const overlap = Math.min(size[axis[3]], end) - Math.max(0, start);
+              assert.ok(overlap + 1e-8 >= Math.min(size[axis[3]] / 2, end - start));
+            });
+            assert.deepEqual(viewport.constrainTransform(next, size, bounds), next);
+          });
+        });
+      });
+    });
+  });
+  assert.equal(viewport.memberBounds({ nodes: [] }), null);
+});
+
+test('双侧世代标记使用最终坐标，分支收起与人物视角保留完整家谱世数', function () {
+  const layoutGraph = require('../miniprogram/utils/graph-layout').layoutGraph;
+  const persons = Array.from({ length: 12 }, function (_, i) { return { _id: 'g' + i, name: '虚构' + i }; });
+  persons.push({ _id: 'spouse', name: '配偶' }, { _id: 'branch', name: '支系' });
+  const relations = persons.slice(1, 12).map(function (person, i) {
+    return { type: 'parent_child', fromPersonId: 'g' + i, toPersonId: person._id };
+  });
+  relations.push({ type: 'spouse', fromPersonId: 'g2', toPersonId: 'spouse' },
+    { type: 'parent_child', fromPersonId: 'branch', toPersonId: 'g3' });
+  ['horizontal', 'vertical'].forEach(function (nameLayout) {
+    ['full', 'perspective'].forEach(function (mode) {
+      [1, 1.3].forEach(function (contentScale) {
+        [[], ['g5']].forEach(function (collapsedIds) {
+          const layout = layoutGraph(persons, relations, { nameLayout: nameLayout, mode: mode, viewpointId: 'g3', contentScale: contentScale, collapsedIds: collapsedIds });
+          const markers = viewport.generationMarkers(layout, contentScale);
+          const bounds = viewport.memberBounds(layout);
+          layout.nodes.forEach(function (node) {
+            if (/^g\d+$/.test(node._id)) assert.equal(node.generation, Number(node._id.slice(1)) + 1);
+            const pair = markers.filter(function (marker) { return marker._id.endsWith('-' + node.generation); });
+            assert.equal(pair.length, 2);
+            pair.forEach(function (marker) {
+              assert.ok(marker.style.includes('top:' + (node.y + node.height / 2) + 'rpx;'));
+              const edge = marker.side === 'left' ? bounds.left - 24 * contentScale : bounds.right + 24 * contentScale;
+              assert.ok(marker.style.startsWith('left:' + edge + 'rpx;'));
+            });
+          });
+          assert.equal(markers.length, new Set(layout.nodes.map(function (node) { return node.generation; })).size * 2);
+          if (!collapsedIds.length) assert.ok(markers.some(function (marker) { return marker.label === '十二世'; }));
+        });
+      });
+    });
+  });
+  const deep = { nodes: [{ generation: 101, x: 0, y: 0, width: 100, height: 100 }] };
+  assert.equal(viewport.generationMarkers(deep)[0].label, '一百零一世');
+});

@@ -233,7 +233,7 @@ test('同一家谱后台刷新保留手动取景，指定分享视角重新以�
   app.getGraph = function () { return Promise.resolve({ family: app.getCurrentFamily(), persons: content.persons, relations: content.relations }); };
   const page = pageAt('tree', app);
   await page.loadPage();
-  const manual = { scale: 0.73, x: -123, y: -45 };
+  const manual = { scale: 0.73, x: 40, y: 60 };
   page.commitGraphTransform(manual);
   await page.loadPage(null, { force: true });
   assert.deepEqual(page.getGraphTransform(), manual);

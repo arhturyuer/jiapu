@@ -1,3 +1,4 @@
+@import "../../styles/graph-generation.wxss";
 @import "../../styles/navigation-graph.wxss";
 @import "../../styles/my-miniprogram-guide.wxss";
 @import "../../templates/kinship-card.wxss";

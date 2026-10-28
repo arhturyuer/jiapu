@@ -213,3 +213,44 @@ test('隐藏后重启画布不会遗留阻断触摸的状态', function () {
   h.send('start', [h.touch(1, 100, 100)]); h.send('move', [h.touch(1, 120, 100)]); h.send('end');
   near(h.state.x, -100);
 });
+
+test('四向触边与反向拖动逐帧限制，松手无回跳且只在开始结束同步', function () {
+  const viewport = require('../miniprogram/utils/graph-viewport');
+  const bounds = { left: 100, top: 80, right: 1900, bottom: 2080 };
+  const size = { width: 375, height: 600, rpxToPx: 0.5 };
+  const h = harness(Object.assign({ bounds: bounds, x: 0, y: 0 }, size));
+  h.send('start', [h.touch(1, 100, 100)]);
+  let finger = 100;
+  [100000, 99990, -100000, -99990].forEach(function (next) {
+    const expected = viewport.constrainTransform({ x: h.state.x + next - finger, y: h.state.y + next - finger, scale: h.state.scale }, size, bounds);
+    h.send('move', [h.touch(1, next, next)]);
+    near(h.state.x, expected.x); near(h.state.y, expected.y);
+    finger = next;
+  });
+  const last = h.paints[h.paints.length - 1].transform;
+  h.send('end');
+  assert.equal(h.paints[h.paints.length - 1].transform, last);
+  assert.equal(h.reports.length, 2);
+  near(h.reports[1].x, h.state.x); near(h.reports[1].y, h.state.y);
+});
+
+test('捏合上下限和尺寸重配置始终与逻辑层边界一致', function () {
+  const viewport = require('../miniprogram/utils/graph-viewport');
+  [120, 2400].forEach(function (extent) {
+    const bounds = { left: 50, top: 30, right: 50 + extent, bottom: 30 + extent };
+    const size = { width: 375, height: 600, rpxToPx: 0.5 };
+    const h = harness(Object.assign({ bounds: bounds }, size));
+    h.send('start', [h.touch(1, 50, 100), h.touch(2, 150, 100)]);
+    [5000, 10, 12, 6000, 5000].forEach(function (distance) {
+      h.send('move', [h.touch(1, 100 - distance / 2, 100), h.touch(2, 100 + distance / 2, 100)]);
+      const expected = viewport.constrainTransform(h.state, size, bounds);
+      near(h.state.x, expected.x); near(h.state.y, expected.y);
+      assert.ok(h.state.scale >= 0.32 && h.state.scale <= 1.6);
+    });
+    h.send('end');
+    const nextSize = { width: 900, height: 400, rpxToPx: 1.2 };
+    h.gesture.configure(Object.assign({}, h.initial, nextSize, { x: -100000, y: 100000 }), h.initial, h.owner, h.instance);
+    const expected = viewport.constrainTransform({ x: -100000, y: 100000, scale: h.initial.scale }, nextSize, bounds);
+    near(h.state.x, expected.x); near(h.state.y, expected.y);
+  });
+});

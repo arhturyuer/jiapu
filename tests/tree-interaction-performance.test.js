@@ -1035,3 +1035,31 @@ test('图谱保存传输失败沿用原幂等键；离页失败不回填视图',
   page.saveGraphPreference(page.data.currentFamily, 'vertical', 'full', ''); await page.flushGraphPreference();
   await page.flushGraphPreference(); assert.equal(calls.length, 2); assert.equal(calls[0].idempotencyKey, calls[1].idempotencyKey);
 });
+
+['tree', 'example'].forEach(function (name) {
+  test(name + ' 保留视角重绘一次提交最新边界与世代标记，并修正越界位置', function () {
+    const page = name === 'tree' ? createPage().page : createExamplePage({});
+    const graph = largeGraph(40);
+    page.data.rawPersons = graph.persons;
+    page.data.rawRelations = graph.relations;
+    page.renderGraph('full', '', { preserveViewport: true });
+    const previous = page.data.graphGestureConfig;
+    page._currentGraphX = 100000;
+    page._currentGraphY = -100000;
+    page.data.rawPersons = graph.persons.slice(0, 1);
+    page.data.rawRelations = [];
+    const patches = [];
+    const setData = page.setData;
+    page.setData = function (patch, callback) { patches.push(patch); setData.call(this, patch, callback); };
+    page.renderGraph('full', '', { preserveViewport: true });
+    assert.equal(patches.length, 1);
+    const next = page.data.graphGestureConfig;
+    assert.ok(next.version > previous.version);
+    assert.notDeepEqual(next.bounds, previous.bounds);
+    assert.equal(patches[0].generationMarkers.length, 2);
+    const viewport = require('../miniprogram/utils/graph-viewport');
+    assert.deepEqual(page.getGraphTransform(), viewport.constrainTransform(page.getGraphTransform(), page.getGraphViewport(), next.bounds));
+    assert.equal(next.x, page.data.graphX);
+    assert.equal(next.y, page.data.graphY);
+  });
+});

@@ -1,0 +1,11 @@
+.graph-generation-marker {
+  position: absolute;
+  z-index: 2;
+  color: #65736B;
+  font-size: calc(24rpx * var(--graph-content-scale, 1));
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+.graph-generation-marker.is-left { transform: translate(-100%, -50%); }

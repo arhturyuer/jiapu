@@ -441,7 +441,7 @@ Page(launchAd.wrap(myMiniProgramGuide.wrap(graphGesturePage.wrap(Object.assign({
     this._lastLayout = result;
     const patch = Object.assign({
       selectedKinship: this.data.showMemberSheet ? kinship.memberKinshipCard(kinshipDetails, selectedPersonId, viewpoint ? viewpoint.name : '', this.data.rawPersons) : null,
-      nodes: result.nodes,
+      generationMarkers: graphViewport.generationMarkers(result, this.data.graphContentScale), nodes: result.nodes,
       lines: result.lines,
       junctions: result.junctions || [],
       crossings: result.crossings || [],
@@ -454,6 +454,7 @@ Page(launchAd.wrap(myMiniProgramGuide.wrap(graphGesturePage.wrap(Object.assign({
       hiddenBranchCount: result.hiddenCount || 0,
       canExpandAll: (result.hiddenCount || 0) > 0 && this.data.rawPersons.length <= MAX_INTERACTIVE_NODES
     }, optionsValue.statePatch || {});
+    if (optionsValue.preserveViewport) Object.assign(patch, graphGesturePage.transformPatch(this, this.getGraphTransform()));
     this.setData(patch, function () {
       if (optionsValue.preserveViewport) return;
       if (optionsValue.focusPersonId && result.nodes.some(function (node) { return node._id === optionsValue.focusPersonId; })) {
@@ -475,16 +476,7 @@ Page(launchAd.wrap(myMiniProgramGuide.wrap(graphGesturePage.wrap(Object.assign({
   },
 
   commitGraphTransform: function (transform) {
-    this._currentGraphScale = transform.scale;
-    this._currentGraphX = transform.x;
-    this._currentGraphY = transform.y;
-    this.setData({
-      graphGestureConfig: graphGesturePage.config(this, transform),
-      graphScale: transform.scale,
-      graphX: transform.x,
-      graphY: transform.y,
-      graphZoomClass: graphViewport.zoomClassForScale(this.getGraphDisplayScale(transform.scale), this.data.graphZoomClass)
-    });
+    this.setData(graphGesturePage.transformPatch(this, transform));
   },
 
   getGraphDisplayScale: function (scale) {

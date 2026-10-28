@@ -2,7 +2,17 @@
 function surface(owner) {
   return owner.selectComponent('.graph-viewport');
 }
+function constrain(state) {
+  var bounds = state.bounds;
+  if (!bounds || !state.width || !state.height || !state.rpxToPx) return;
+  var pixels = state.rpxToPx * state.scale;
+  var visibleWidth = Math.min(state.width / 2, (bounds.right - bounds.left) * pixels);
+  var visibleHeight = Math.min(state.height / 2, (bounds.bottom - bounds.top) * pixels);
+  state.x = Math.max(visibleWidth - bounds.right * pixels, Math.min(state.width - visibleWidth - bounds.left * pixels, state.x));
+  state.y = Math.max(visibleHeight - bounds.bottom * pixels, Math.min(state.height - visibleHeight - bounds.top * pixels, state.y));
+}
 function paint(owner, state) {
+  constrain(state);
   var canvas = owner.selectComponent('.graph-movable');
   if (canvas) canvas.setStyle({
     transform: 'translate3d(' + state.x + 'px,' + state.y + 'px,0) scale(' + state.scale + ')'
@@ -31,6 +41,10 @@ function configure(value, oldValue, owner, instance) {
   state.scale = value.scale;
   state.left = value.left || 0;
   state.top = value.top || 0;
+  state.bounds = value.bounds;
+  state.width = value.width;
+  state.height = value.height;
+  state.rpxToPx = value.rpxToPx;
   state.minimum = value.minimum;
   state.maximum = value.maximum;
   state.disabled = !!value.disabled;
