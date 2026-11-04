@@ -12,7 +12,25 @@ function begin(app, options) {
   const entry = options || {};
   const target = publicContent.defaultTarget(entry, Boolean(app._preferredFamilyId || app.globalData.currentFamily || app.getCurrentFamily && app.getCurrentFamily()));
   app._launchAd = { phase: !publicContent.isPublic(target.path) && unit && supported ? 'pending' : 'finished', unit: unit,
-    entry: entry, target: target, family: null };
+    entry: entry, target: target, family: null, resolveDefault: (!entry.path || entry.path === LAUNCH_PAGE) && publicContent.isPublic(target.path) };
+}
+
+// A missing local selection does not prove that the platform user is new.
+function resolveDefault(app) {
+  const state = app._launchAd;
+  if (!state || !state.resolveDefault) return Promise.resolve();
+  if (state.resolvePromise) return state.resolvePromise;
+  state.resolvePromise = require('./api').call('auth.identity', { startup: true }).then(function (identity) {
+    if (app._launchAd !== state) return;
+    // Older servers omit hasAccount: use the authenticated tree flow safely.
+    if (identity.hasAccount !== false) {
+      state.target = { path: 'pages/tree/index', query: {} };
+      state.phase = state.unit && typeof wx.canIUse === 'function' && wx.canIUse('ad-custom') ? 'pending' : 'finished';
+      app._publicBrowsing = false;
+    }
+    state.resolveDefault = false;
+  }).finally(function () { state.resolvePromise = null; });
+  return state.resolvePromise;
 }
 
 // Membership is checked on the launch page, never while a business page is visible.
@@ -144,4 +162,4 @@ function wrap(definition, publicPath) {
   return deviceLayout.wrap(definition);
 }
 
-module.exports = { begin: begin, prepare: prepare, wrap: wrap, restore: restore, url: url };
+module.exports = { begin: begin, resolveDefault: resolveDefault, prepare: prepare, wrap: wrap, restore: restore, url: url };

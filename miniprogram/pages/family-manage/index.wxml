@@ -11,12 +11,12 @@
   </view>
 
   <block wx:if="{{family.status === 'active'}}">
-    <view class="manage-section"><view class="member-list surface-card"><button class="manage-profile-entry" bindtap="openFamilyProfile"><view><text class="setting-title">家谱资料</text><text class="member-role">家族概况、字辈、历史与家训</text></view><text aria-hidden="true">›</text></button></view></view>
+    <view class="manage-section"><view class="member-list surface-card"><button class="manage-profile-entry" bindtap="openFamilyProfile"><view class="manage-profile-copy"><text class="setting-title">家谱资料</text><text class="member-role">家族概况、字辈、历史与家训</text></view><text aria-hidden="true">›</text></button></view></view>
 
-    <view class="manage-section" id="collaborator-section">
+    <view class="manage-section manage-module surface-card" id="collaborator-section">
       <view class="section-heading"><text class="section-title">已加入的家人</text><text class="muted-text">{{collaborators.length}} 人</text></view>
       <text class="manage-description">这里是已加入这份家谱的使用者，与谱中记录的人物不同。</text>
-      <view class="member-list surface-card">
+      <view class="member-list">
         <view class="member-row" wx:for="{{collaborators}}" wx:key="_id">
           <view class="member-avatar">{{item.initial}}</view>
           <view class="member-copy"><text class="member-name">{{item.displayName}}</text><text class="member-role">{{item.roleText}}</text><text class="member-role">{{item.roleDescription}}</text></view>
@@ -25,16 +25,16 @@
       </view>
     </view>
 
-    <view class="manage-section" wx:if="{{isAdmin}}">
+    <view class="manage-section manage-module surface-card" wx:if="{{isAdmin}}">
       <button class="invite-heading" bindtap="toggleInvites"><text class="section-title">邀请管理</text><text class="muted-text">{{invitesExpanded ? '收起 ⌃' : '展开查看 ›'}}</text></button>
       <block wx:if="{{invitesExpanded}}">
-        <view class="empty-invite surface-card" wx:if="{{invitesLoading && !invitesLoaded}}">正在读取邀请...</view>
-        <view class="empty-invite surface-card" wx:elif="{{invitesLoaded && !invitations.length}}">还没有生成过邀请</view>
-        <view class="invite-list surface-card" wx:if="{{invitations.length}}">
+        <view class="empty-invite" wx:if="{{invitesLoading && !invitesLoaded}}">正在读取邀请...</view>
+        <view class="empty-invite" wx:elif="{{invitesLoaded && !invitations.length}}">还没有生成过邀请</view>
+        <view class="invite-list" wx:if="{{invitations.length}}">
           <view class="invite-row" wx:for="{{invitations}}" wx:key="_id"><view class="invite-copy"><text class="invite-name">{{item.inviteTitle}}</text><text class="invite-meta">{{item.statusText}} · {{item.usageText}}</text></view><button class="revoke-button" wx:if="{{item.displayStatus === 'active'}}" data-id="{{item._id}}" bindtap="revokeInvite">撤销</button></view>
           <button class="secondary-button" wx:if="{{hasMoreInvites && !invitesError}}" loading="{{loadingMoreInvites}}" disabled="{{invitesLoading}}" bindtap="loadMoreInvites">加载更多邀请</button>
         </view>
-        <view class="empty-invite surface-card" wx:if="{{invitesError}}"><text>{{invitesError}}</text><button class="secondary-button" bindtap="retryInvites">重新加载邀请</button></view>
+        <view class="empty-invite" wx:if="{{invitesError}}"><text>{{invitesError}}</text><button class="secondary-button" bindtap="retryInvites">重新加载邀请</button></view>
       </block>
     </view>
 

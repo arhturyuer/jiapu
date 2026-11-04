@@ -43,13 +43,13 @@ function createCache(wxApi, client) {
     const item = read()[cacheKey];
     if (!item) return null;
     const age = Date.now() - item.fetchedAt;
-    if (!owned(item.path) || (kind === 'qr' && (!Number.isFinite(age) || age < 0 || age >= QR_TTL))) {
+    if (!owned(item.path) || (kind === 'qr' && (!Number.isFinite(age) || age < 0 || age >= QR_TTL || (item.expiresAt && Date.now() >= Date.parse(item.expiresAt))))) {
       discard(cacheKey);
       return null;
     }
     try { wxApi.getFileSystemManager().accessSync(item.path); }
     catch (error) { discard(cacheKey); return null; }
-    return { url: item.path, status: 'approved', available: true, qrCodeUrl: item.path };
+    return { url: item.path, status: 'approved', available: true, qrCodeUrl: item.path, expiresAt: item.expiresAt || null };
   }
   function persist(url) {
     return new Promise(function (resolve, reject) {
@@ -95,11 +95,11 @@ function createCache(wxApi, client) {
         if (!current()) { removeFile(path); assertCurrent(); }
         const entries = read();
         const old = entries[cacheKey];
-        entries[cacheKey] = { path: path, fetchedAt: fetchedAt };
+        entries[cacheKey] = { path: path, fetchedAt: fetchedAt, expiresAt: data.expiresAt || null };
         try { write(entries); }
         catch (error) { removeFile(path); return data; }
         if (old && old.path !== path) removeFile(old.path);
-        return kind === 'qr' ? { available: true, qrCodeUrl: path } : { status: 'approved', url: path };
+        return kind === 'qr' ? { available: true, qrCodeUrl: path, expiresAt: data.expiresAt || null } : { status: 'approved', url: path };
       }, function () { assertCurrent(); return data; });
     }).finally(function () {
       if (requests.get(cacheKey) === request) requests.delete(cacheKey);

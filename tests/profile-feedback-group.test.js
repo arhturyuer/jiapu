@@ -19,6 +19,9 @@ function deferred() {
 
 function harness(accountState = 'active') {
   let page;
+  const timers = new Map();
+  let timerId = 0;
+  const timerApi = { setTimeout(fn) { timers.set(++timerId, fn); return timerId; }, clearTimeout(id) { timers.delete(id); } };
   const calls = [], previews = [], updates = [], visits = [];
   const app = {
     globalData: { user: { _id: 'fictional-user', nickName: '测试用户' }, accountState,
@@ -62,7 +65,7 @@ function harness(accountState = 'active') {
     '../../config/env': environment
   };
   vm.runInNewContext(source, {
-    getApp: () => app, Page: definition => { page = definition; }, wx,
+    ...timerApi, getApp: () => app, Page: definition => { page = definition; }, wx,
     require(name) { assert.ok(dependencies[name], name); return dependencies[name]; }, console
   }, { filename: 'profile/index.js' });
   page.data = { ...page.data };
@@ -70,14 +73,14 @@ function harness(accountState = 'active') {
   function feedbackPage() {
     let definition;
     vm.runInNewContext(fs.readFileSync(path.join(root, 'miniprogram/pages/feedback-group/index.js'), 'utf8'), {
-      getApp: () => app, Page: value => { definition = value; }, wx,
+      ...timerApi, getApp: () => app, Page: value => { definition = value; }, wx,
       require(name) { assert.ok(dependencies[name], name); return dependencies[name]; }
     });
     definition.data = { ...definition.data };
     definition.setData = patch => Object.assign(definition.data, patch);
     return definition;
   }
-  return { page, app, api, wx, calls, previews, updates, visits, cache, files, feedbackPage };
+  return { page, app, api, wx, calls, previews, updates, visits, cache, files, feedbackPage, timers };
 }
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -361,4 +364,26 @@ test('帮助区域共用于两种账户状态，修谱指南排首位，保留�
   assert.match(style, /\.feedback-qr-slot\s*\{[^}]*flex: 0 0 120rpx; width: 120rpx; height: 120rpx;/);
   assert.match(style, /\.feedback-qr-image\s*\{[^}]*width: 120rpx; height: 120rpx; background: #fff;/);
   assert.match(style, /\.feedback-copy \.setting-desc\s*\{[^}]*white-space: normal; overflow-wrap: break-word;/);
+});
+
+
+test('两个反馈群入口持续打开时到期重取，离页清理定时器', async () => {
+  for (const standalone of [false, true]) {
+    const h = harness();
+    const page = standalone ? h.feedbackPage() : h.page;
+    h.api.call = async () => ({ available: true, qrCodeUrl: 'https://fixture.test/group', expiresAt: new Date(Date.now() + 60000).toISOString() });
+    await page.loadFeedbackGroup();
+    assert.equal(h.timers.size, 1);
+    h.api.call = async () => ({ available: true, qrCodeUrl: 'https://fixture.test/fallback', expiresAt: null });
+    const timer = [...h.timers.values()][0];
+    timer();
+    await flush();
+    assert.equal(h.timers.size, 0);
+    await page.loadFeedbackGroup({ force: true });
+    h.api.call = async () => ({ available: true, qrCodeUrl: 'https://fixture.test/group', expiresAt: new Date(Date.now() + 60000).toISOString() });
+    await page.loadFeedbackGroup({ force: true });
+    assert.equal(h.timers.size, 1);
+    page.onHide();
+    assert.equal(h.timers.size, 0);
+  }
 });

@@ -15,7 +15,6 @@ page { height: 100%; overflow: hidden; }
 .intro-value:last-child { border-bottom: 0; }
 .value-title { display: block; color: #245C4A; font-size: var(--reading-font-17, 17px); font-weight: 600; }
 .value-copy { display: block; margin-top: 8rpx; color: #65706A; font-size: var(--reading-font-16, 16px); line-height: 1.6; overflow-wrap: anywhere; }
-.intro-privacy { display: block; margin: 20rpx 8rpx 0; color: #65706A; font-size: var(--reading-font-14, 14px); line-height: 1.6; }
 .intro-dock { flex: none; width: 100%; background: #FFFEFA; border-top: 2rpx solid #DEE7DF; }
 .intro-actions { display: flex; gap: 16rpx; width: 100%; max-width: 720px; margin: 0 auto; padding: 20rpx max(32rpx, env(safe-area-inset-right)) calc(20rpx + env(safe-area-inset-bottom)) max(32rpx, env(safe-area-inset-left)); }
 .intro-actions .intro-button { flex: 1; width: 0; min-width: 0; min-height: 48px; height: auto; padding: 12px 10px; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; }
@@ -35,7 +34,6 @@ page { height: 100%; overflow: hidden; }
   .intro-values { padding: 0 14px; }
   .intro-value { padding: 12px 0; border-bottom: 1px solid #EEF0ED; }
   .value-copy { margin-top: 4px; }
-  .intro-privacy { margin: 10px 4px 0; }
   .intro-dock { border-top: 1px solid #DEE7DF; }
   .intro-actions { gap: 8px; padding: 10px max(16px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 }

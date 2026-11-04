@@ -7,10 +7,11 @@ Page(launchAd.wrap({
   data: { loading: true, error: '', available: false, qrCodeUrl: '' },
 
   onShow: function () { this._hidden = false; this.loadFeedbackGroup(); },
-  onHide: function () { this._hidden = true; this._version = (this._version || 0) + 1; },
-  onUnload: function () { this.onHide(); },
+  onHide: function () { clearTimeout(this._feedbackExpiryTimer); this._hidden = true; this._version = (this._version || 0) + 1; },
+  onUnload: function () { clearTimeout(this._feedbackExpiryTimer); this.onHide(); },
 
   loadFeedbackGroup: function (options) {
+    clearTimeout(this._feedbackExpiryTimer);
     const self = this;
     const force = Boolean(options && (options.force || options.type === 'tap'));
     const cached = !force && profileImages.peekFeedback(app);
@@ -28,6 +29,12 @@ Page(launchAd.wrap({
       return profileImages.getFeedback(app, { force: force });
     }).then(function (data) {
       if (!data || !current()) return;
+      if (data.expiresAt) {
+        self._feedbackExpiryTimer = setTimeout(function () {
+          if (self._hidden) return;
+          self.loadFeedbackGroup({ force: true });
+        }, Math.min(2147483647, Math.max(0, Date.parse(data.expiresAt) - Date.now())));
+      }
       self.setData({ loading: false, available: Boolean(data.available && data.qrCodeUrl), qrCodeUrl: data.qrCodeUrl || '' });
     }).catch(function (error) {
       if (!current()) return;

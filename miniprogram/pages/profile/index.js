@@ -67,10 +67,11 @@ Page(launchAd.wrap({
     if (app.refreshPendingBadge) app.refreshPendingBadge().catch(function () {});
   },
 
-  onHide: function () { myMiniProgramGuide.dismissManual(this); this._pageVersion = (this._pageVersion || 0) + 1; this._feedbackHidden = true; this._feedbackVersion = (this._feedbackVersion || 0) + 1; this._adPageHidden = true; adAccess.hide(this, false); },
-  onUnload: function () { myMiniProgramGuide.dismissManual(this); this._feedbackHidden = true; this._feedbackVersion = (this._feedbackVersion || 0) + 1; this._adPageHidden = true; adAccess.hide(this, false); this._unloaded = true; this._pageVersion = (this._pageVersion || 0) + 1; formState.clearLeaveAlert(this); },
+  onHide: function () { clearTimeout(this._feedbackExpiryTimer); myMiniProgramGuide.dismissManual(this); this._pageVersion = (this._pageVersion || 0) + 1; this._feedbackHidden = true; this._feedbackVersion = (this._feedbackVersion || 0) + 1; this._adPageHidden = true; adAccess.hide(this, false); },
+  onUnload: function () { clearTimeout(this._feedbackExpiryTimer); myMiniProgramGuide.dismissManual(this); this._feedbackHidden = true; this._feedbackVersion = (this._feedbackVersion || 0) + 1; this._adPageHidden = true; adAccess.hide(this, false); this._unloaded = true; this._pageVersion = (this._pageVersion || 0) + 1; formState.clearLeaveAlert(this); },
 
   loadFeedbackGroup: function (options) {
+    clearTimeout(this._feedbackExpiryTimer);
     const self = this;
     if (this._unloaded || this._feedbackHidden || this.data.resettingTestAccount) return Promise.resolve();
     const version = this._feedbackVersion = (this._feedbackVersion || 0) + 1;
@@ -89,6 +90,12 @@ Page(launchAd.wrap({
       return profileImages.getFeedback(app, { force: force });
     }).then(function (data) {
       if (!isCurrent() || !data) return;
+      if (data.expiresAt) {
+        self._feedbackExpiryTimer = setTimeout(function () {
+          if (self._feedbackHidden) return;
+          self.loadFeedbackGroup({ force: true });
+        }, Math.min(2147483647, Math.max(0, Date.parse(data.expiresAt) - Date.now())));
+      }
       self.setData({
         feedbackLoading: false,
         feedbackAvailable: Boolean(data.available && data.qrCodeUrl),

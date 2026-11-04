@@ -11,7 +11,7 @@
       <view class="launch-status">
         <image class="launch-logo" src="{{brandLogo}}" mode="aspectFit" aria-hidden="true"></image>
         <text class="launch-brand">{{brandSlogan}}</text>
-        <button class="launch-retry" wx:if="{{retrying}}" bindtap="finish" disabled="{{returning}}">重新进入</button>
+        <button class="launch-retry" wx:if="{{retrying}}" bindtap="retry" disabled="{{returning}}">重新进入</button>
       </view>
       <view class="launch-brand-space-bottom" style="min-height:{{safeBottom}}px"></view>
     </view>

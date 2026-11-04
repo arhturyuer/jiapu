@@ -758,14 +758,17 @@ function feedbackQrUpload(event) {
 }
 
 async function feedbackGroupPayload(setting) {
-  if (!setting || !setting.fileId) return { available: false, qrCodeUrl: '', updatedAt: null };
-  try {
-    const result = await cloud.getTempFileURL({ fileList: [setting.fileId] });
-    const item = (result.fileList || [])[0] || {};
-    return { available: Boolean(item.tempFileURL), qrCodeUrl: item.tempFileURL || '', updatedAt: setting.updatedAt || null };
-  } catch (error) {
-    return { available: false, qrCodeUrl: '', updatedAt: setting.updatedAt || null };
+  const value = setting || {};
+  async function url(fileId) {
+    if (!fileId) return '';
+    try {
+      const result = await cloud.getTempFileURL({ fileList: [fileId] });
+      return ((result.fileList || [])[0] || {}).tempFileURL || '';
+    } catch (error) { return ''; }
   }
+  const qrCodeUrl = await url(value.fileId);
+  return { available: Boolean(qrCodeUrl), qrCodeUrl, fallbackQrCodeUrl: await url(value.fallbackFileId),
+    expiresAt: value.expiresAt || null, updatedAt: value.updatedAt || null };
 }
 
 async function feedbackGroupGet(event, context) {
@@ -777,44 +780,46 @@ async function feedbackGroupUpdate(event, context) {
   const operator = await requireOperator(context, ['super_admin', 'operator']);
   const requestId = cleanText(event.requestId, 80);
   assert(requestId, 'REQUEST_ID_REQUIRED', '请求缺少幂等标识');
-  const image = feedbackQrUpload(event);
-  const cloudPath = ['ops', 'feedback-groups', hash([operator._id, requestId].join(':'), 48) + '.' + image.extension].join('/');
-  let upload;
-  try {
-    upload = await cloud.uploadFile({ cloudPath: cloudPath, fileContent: image.content });
-  } catch (error) {
-    throw new OpsError('FEEDBACK_QR_UPLOAD_FAILED', '二维码上传失败，请稍后重试');
-  }
-  const fileId = cleanText(upload && upload.fileID, 500);
-  assert(fileId, 'FEEDBACK_QR_UPLOAD_FAILED', '二维码上传失败，请稍后重试');
+  const hasExpiry = Object.prototype.hasOwnProperty.call(event, 'expiresAt');
+  const expiresAt = event.expiresAt;
+  assert(!hasExpiry || expiresAt === null || (typeof expiresAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(expiresAt) && Number.isFinite(Date.parse(expiresAt)) && new Date(expiresAt).toISOString().replace('.000Z', 'Z') === expiresAt), 'INVALID_FEEDBACK_EXPIRY', '请选择有效的二维码到期时间');
+  const images = [event.imageData ? feedbackQrUpload(event) : null,
+    event.fallbackImageData ? feedbackQrUpload({ imageData: event.fallbackImageData }) : null];
+  const uploaded = [];
   let mutation;
   try {
+    for (let i = 0; i < images.length; i += 1) {
+      const image = images[i];
+      if (!image) { uploaded.push(null); continue; }
+      const cloudPath = ['ops', 'feedback-groups', hash([operator._id, requestId, i].join(':'), 48) + '.' + image.extension].join('/');
+      const result = await cloud.uploadFile({ cloudPath, fileContent: image.content });
+      assert(result && result.fileID, 'FEEDBACK_QR_UPLOAD_FAILED', '二维码上传失败，请稍后重试');
+      uploaded.push({ fileId: result.fileID, cloudPath, contentType: image.contentType, size: image.content.length });
+    }
     mutation = await opsMutate(operator, 'feedbackGroup.update', event, async function (transaction) {
-      const previous = await maybeGet('feedback_group_settings', FEEDBACK_GROUP_SETTINGS_ID, transaction);
-      await transaction.collection('feedback_group_settings').doc(FEEDBACK_GROUP_SETTINGS_ID).set({
-        data: {
-          fileId: fileId,
-          cloudPath: cloudPath,
-          contentType: image.contentType,
-          size: image.content.length,
-          version: Math.max(0, Number(previous && previous.version) || 0) + 1,
-          updatedBy: operator._id,
-          updatedAt: db.serverDate()
-        }
+      const previous = await maybeGet('feedback_group_settings', FEEDBACK_GROUP_SETTINGS_ID, transaction) || {};
+      const next = Object.assign({}, previous, uploaded[0] || {}, {
+        fallbackFileId: uploaded[1] ? uploaded[1].fileId : previous.fallbackFileId || '',
+        expiresAt: hasExpiry ? expiresAt : previous.expiresAt || null,
+        version: Math.max(0, Number(previous.version) || 0) + 1,
+        updatedBy: operator._id, updatedAt: db.serverDate()
       });
-      await writeOpsAudit(transaction, operator, 'ops.feedback_group.update', 'feedback_group_settings', FEEDBACK_GROUP_SETTINGS_ID, '运营后台替换反馈群二维码', '替换用户反馈群二维码', event.requestId);
-      return { replacedFileId: cleanText(previous && previous.fileId, 500) };
+      delete next._id;
+      assert(next.fileId, 'INVALID_FEEDBACK_QR', '请先上传群二维码');
+      assert(!next.expiresAt || next.fallbackFileId, 'FEEDBACK_FALLBACK_REQUIRED', '设置有效期时请上传兜底微信二维码');
+      await transaction.collection('feedback_group_settings').doc(FEEDBACK_GROUP_SETTINGS_ID).set({ data: next });
+      await writeOpsAudit(transaction, operator, 'ops.feedback_group.update', 'feedback_group_settings', FEEDBACK_GROUP_SETTINGS_ID, '更新反馈群二维码及有效期', '更新反馈群配置', event.requestId);
+      return { replacedFileIds: [uploaded[0] && previous.fileId, uploaded[1] && previous.fallbackFileId].filter(Boolean) };
     });
   } catch (error) {
-    await cloud.deleteFile({ fileList: [fileId] }).catch(function () {});
+    // Deterministic upload paths may already be referenced by an idempotent retry.
     throw error;
   }
-  const replacedFileId = cleanText(mutation && mutation.replacedFileId, 500);
-  if (replacedFileId && replacedFileId !== fileId) {
-    cloud.deleteFile({ fileList: [replacedFileId] }).catch(function (error) {
-      console.warn(JSON.stringify({ type: 'feedback_qr_previous_delete_failed', error: errorDigest(error) }));
-    });
-  }
+  const active = await maybeGet('feedback_group_settings', FEEDBACK_GROUP_SETTINGS_ID) || {};
+  const obsolete = (mutation && mutation.replacedFileIds || []).filter(id => id !== active.fileId && id !== active.fallbackFileId);
+  if (obsolete.length) await cloud.deleteFile({ fileList: obsolete }).catch(function (error) {
+    console.warn(JSON.stringify({ type: 'feedback_qr_previous_delete_failed', error: errorDigest(error) }));
+  });
   return feedbackGroupPayload(await maybeGet('feedback_group_settings', FEEDBACK_GROUP_SETTINGS_ID));
 }
 

@@ -49,18 +49,11 @@
 
   <view wx:else>
     <text class="page-title">给这份家谱起个名字</text>
-    <text class="page-description">名称会显示在家庭群分享卡片和家谱顶部。</text>
     <view class="form-card surface-card">
       <text class="field-label">家谱名称</text>
       <input aria-label="家谱名称" class="field-input" placeholder="例如：张氏家谱" value="{{familyName}}" data-field="familyName" bindinput="inputField" maxlength="40" />
-      <text class="field-label second-label">一句介绍（可选）</text>
-      <textarea aria-label="家谱说明" class="field-textarea" placeholder="例如：记录我们一家人的故事" value="{{description}}" data-field="description" bindinput="inputField" maxlength="200"></textarea>
-    </view>
-    <view class="preview-card surface-card">
-      <text class="preview-label">预览</text>
-      <text class="preview-name">{{familyName || '家谱名称'}}</text>
-      <text class="preview-desc">{{description || '一家人，共修一份家谱'}}</text>
-      <text class="preview-count">已准备 {{1 + (fatherName ? 1 : 0) + (motherName ? 1 : 0) + (spouseName ? 1 : 0)}} 位家庭成员</text>
+      <text class="field-label second-label">家谱简介（可后续补充）</text>
+      <textarea aria-label="家谱简介，可后续补充" class="field-textarea" placeholder="例如：记录我们一家人的故事" value="{{description}}" data-field="description" bindinput="inputField" maxlength="200"></textarea>
     </view>
   </view>
 

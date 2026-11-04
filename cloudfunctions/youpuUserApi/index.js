@@ -1159,7 +1159,13 @@ async function linkExistingTx(transaction, familyId, anchorPersonId, relatedPers
   return { person: related, relationCount: createdCount };
 }
 
-async function authIdentity() { return { userId: userId(getOpenid()) }; }
+async function authIdentity(event) {
+  const id = userId(getOpenid());
+  if (!event || event.startup !== true) return { userId: id };
+  // Default-entry routing must never create an account for a public visitor.
+  const user = await maybeGet(db, 'users', id);
+  return { userId: id, hasAccount: Boolean(user) };
+}
 
 async function authLogin(event) {
   const openid = getOpenid();
@@ -4003,13 +4009,17 @@ async function feedbackGroupGet() {
   const openid = getOpenid();
   await ensureUser(openid);
   const setting = await maybeGet(db, 'feedback_group_settings', 'active');
-  if (!setting || !setting.fileId) return { available: false, qrCodeUrl: '' };
+  const expiresAt = setting && setting.expiresAt;
+  const expired = Boolean(expiresAt && Date.now() >= Date.parse(expiresAt));
+  const fileId = setting && (expired ? setting.fallbackFileId : setting.fileId);
+  const metadata = { expiresAt: expired ? null : expiresAt || null, qrCodeType: expired ? 'wechat' : 'group' };
+  if (!fileId) return Object.assign({ available: false, qrCodeUrl: '' }, metadata);
   try {
-    const result = await cloud.getTempFileURL({ fileList: [setting.fileId] });
+    const result = await cloud.getTempFileURL({ fileList: [fileId] });
     const item = (result.fileList || [])[0] || {};
-    return { available: Boolean(item.tempFileURL), qrCodeUrl: item.tempFileURL || '' };
+    return Object.assign({ available: Boolean(item.tempFileURL), qrCodeUrl: item.tempFileURL || '' }, metadata);
   } catch (error) {
-    return { available: false, qrCodeUrl: '' };
+    return Object.assign({ available: false, qrCodeUrl: '' }, metadata);
   }
 }
 

@@ -16,6 +16,19 @@ Page(deviceLayout.wrap({
       this.finish();
       return;
     }
+    if (state.resolveDefault) {
+      this.setData({ startupVisible: true, retrying: false });
+      this.updateLayout();
+      return launchAd.resolveDefault(app).then(() => {
+        if (!this._hidden && !this._unloaded) return this.start();
+      }).catch(() => {
+        if (!this._hidden && !this._unloaded) this.setData({ retrying: true });
+      });
+    }
+    return this.start();
+  },
+  start: function () {
+    const state = app._launchAd;
     if (state.phase === 'finished' || !state.unit) {
       this.finish();
       return;
@@ -49,7 +62,7 @@ Page(deviceLayout.wrap({
     if (this._buying) {
       this._buying = false;
       this.finish();
-    } else if (this._resumeAfterHide) this.finish();
+    } else if (this._resumeAfterHide) this.retry();
   },
   onHide: function () {
     this._hidden = true;
@@ -111,6 +124,7 @@ Page(deviceLayout.wrap({
       }
     });
   },
+  retry: function () { return app._launchAd && app._launchAd.resolveDefault ? this.onLoad() : this.finish(); },
   adError: function () { this.finish(); },
   adClose: function () { this.finish(); },
   finish: function () {

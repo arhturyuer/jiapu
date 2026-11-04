@@ -19,7 +19,6 @@
   </view>
 
   <view class="intro-links"><navigator url="/pages/guides/index">修谱指南</navigator><navigator url="/pages/examples/index">官方示例家谱</navigator><navigator url="/pages/about/index">关于有谱</navigator><button class="intro-enter" bindtap="enterFamily">进入已有家谱</button></view>
-  <text class="intro-privacy">家谱默认仅受邀家人可访问。</text>
 </view>
 </scroll-view>
 <view class="intro-dock">

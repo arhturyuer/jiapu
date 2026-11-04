@@ -52,7 +52,7 @@ test('我的页产品卡只介绍有谱，使用独立图片和落地页', funct
   assert.match(profileStyles, /\.setting-share-hit\s*\{[^}]*position:\s*absolute;[^}]*left:\s*0;[^}]*top:\s*0;[^}]*width:\s*100%;[^}]*height:\s*100%;[^}]*min-width:\s*100%;[^}]*transform:\s*scale\(8\)/);
   assert.match(landing, /先看示例家谱/);
   assert.match(landing, /创建我的家谱/);
-  assert.match(landing, /仅受邀家人可访问/);
+  assert.doesNotMatch(landing, /仅受邀家人可访问/);
   assert.ok(appConfig.pages.includes('pages/share-intro/index'));
 });
 
@@ -139,7 +139,7 @@ test('经示例列表与示例图创建时保留来源，创建页不重复记�
   } finally { api.call = previousCall; global.wx = previousWx; }
 });
 
-test('介绍页使用返回导航，装饰插图和隐私说明不改变两个入口', function () {
+test('介绍页使用返回导航，装饰插图和底部入口保持，移除访问范围提示', function () {
   const config = require('../miniprogram/pages/share-intro/index.json');
   const template = fs.readFileSync(path.join(root, 'miniprogram/pages/share-intro/index.wxml'), 'utf8');
   assert.equal(config.navigationStyle, 'custom');
@@ -147,7 +147,7 @@ test('介绍页使用返回导航，装饰插图和隐私说明不改变两个�
   assert.match(template, /<page-navigation[^>]* back /);
   assert.doesNotMatch(template, /<page-navigation[^>]* home /);
   assert.match(template, /src="\/images\/share\/intro-family\.svg" mode="aspectFit" aria-hidden="true"/);
-  assert.match(template, /家谱默认仅受邀家人可访问。/);
+  assert.doesNotMatch(template, /家谱默认仅受邀家人可访问|intro-privacy/);
   const scrollEnd = template.indexOf('</scroll-view>');
   const dock = template.indexOf('<view class="intro-dock">');
   assert.ok(template.includes('<scroll-view class="intro-scroll" scroll-y'), '正文使用独立滚动区域');
@@ -158,7 +158,6 @@ test('介绍页使用返回导航，装饰插图和隐私说明不改变两个�
     ['primary-button intro-button', 'createFamily', '创建我的家谱'],
     ['secondary-button intro-button', 'openExamples', '先看示例家谱']
   ]);
-  assert.ok(template.indexOf('家谱默认仅受邀家人可访问。') < scrollEnd, '访问范围提示不占用底栏');
 
   const navigation = fs.readFileSync(path.join(root, 'miniprogram/components/page-navigation/index.wxml'), 'utf8');
   assert.match(navigation, /wx:if="\{\{home \|\| back\}\}"[^>]*bindtap="\{\{home \? 'goHome' : 'goBack'\}\}"/);

@@ -253,3 +253,35 @@ test('同一进程环境变化先清理旧登录与业务缓存，旧家谱不�
   assert.ok(client.app._sessionVersion > version); assert.equal(h.storage.has(key), false); assert.equal(client.app.isCacheFresh('graph', 'f1'), false);
   await client.app.ensureLogin(); assert.equal(h.calls.at(-1), 'auth.login'); client.close();
 });
+
+test('默认启动只读账户识别不建档、不记业务活跃，旧身份接口形状保持兼容', async () => {
+  const db = createDatabase(); const server = runtime('cloudfunctions/youpuUserApi', db);
+  const legacy = await server.call({ type: 'auth.identity' });
+  assert.deepEqual(Object.keys(legacy.data), ['userId']);
+  const first = await server.call({ type: 'auth.identity', startup: true });
+  assert.equal(first.success, true); assert.equal(first.data.hasAccount, false);
+  assert.equal(db.all('users').length, 0);
+  assert.equal(db.all('analytics_events').length, 0);
+  db.put('users', userId, { status: 'active' });
+  const old = await server.call({ type: 'auth.identity', startup: true });
+  assert.equal(old.data.hasAccount, true);
+  assert.equal(db.all('users').length, 1);
+});
+
+test('多家谱跨冷启动恢复最后选择，失效选择回退有效家谱，切身份不继承选择', async () => {
+  const h = clients();
+  h.db.put('families', 'f2', { status: 'active', name: '虚构第二谱' });
+  h.db.put('family_memberships', 'second', { familyId: 'f2', userId, status: 'active', role: 'member' });
+  const first = h.build(); first.app.restoreLocalState(); await first.app.loadFamilies();
+  first.app.setCurrentFamily(first.app.globalData.familyList.find(family => family._id === 'f2'));
+  const next = h.build(); next.app.restoreLocalState();
+  assert.equal(next.app.globalData.currentFamily, null, '身份确认前不显示缓存家谱');
+  await next.app.loadFamilies(); assert.equal(next.app.getCurrentFamily()._id, 'f2');
+  h.db.put('family_memberships', 'second', { familyId: 'f2', userId, status: 'removed', role: 'member' });
+  const removed = h.build(); removed.app.restoreLocalState(); await removed.app.loadFamilies();
+  assert.equal(removed.app.getCurrentFamily()._id, 'f1');
+  h.switchActor('fictional-other-startup');
+  const other = h.build(); other.app.restoreLocalState(); await other.app.loadFamilies();
+  assert.equal(other.app.getCurrentFamily(), null);
+  [first, next, removed, other].forEach(client => client.close());
+});

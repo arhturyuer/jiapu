@@ -737,3 +737,51 @@ test('公开介绍页冷启动和热启动都跳过开屏并保留分享参数',
   assert.deepEqual(warm.calls, [['load', query]]);
   assert.equal(visits.length, 0);
 });
+
+test('无本机家谱记录的老用户先识别账户，再进入真实家谱；新访客只读后进入示例', async t => {
+  const { app, visits } = fixture(t, { family: null, supported: false });
+  for (const hasAccount of [true, false, undefined]) {
+    t.mock.method(api, 'call', async (type, input) => {
+      assert.equal(type, 'auth.identity');
+      assert.deepEqual(input, { startup: true });
+      return { userId: 'fictional-user', hasAccount };
+    });
+    launchAd.begin(app, { path: 'pages/launch-ad/index' });
+    const page = splash(app, true);
+    const request = page.onLoad();
+    assert.equal(visits.length, 0, '识别完成前不展示示例或真实资料');
+    await request;
+    assert.equal(visits.length, 1);
+    assert.equal(visits[0].options.url, hasAccount === false ? '/pages/example/index?entry=default' : '/pages/tree/index');
+    visits.length = 0;
+    t.mock.restoreAll();
+  }
+});
+
+test('默认入口识别失败留在启动页重试，不把网络失败当新访客；返回前台可继续', async t => {
+  const { app, visits } = fixture(t, { family: null, supported: false });
+  let calls = 0;
+  t.mock.method(api, 'call', async () => { if (++calls === 1) throw new Error('fictional offline'); return { hasAccount: true }; });
+  const page = splash(app, true);
+  await page.onLoad();
+  assert.equal(page.data.retrying, true);
+  assert.equal(visits.length, 0);
+  await page.retry();
+  assert.equal(visits[0].options.url, '/pages/tree/index');
+});
+
+test('默认入口只读识别离开页面后的迟到结果不跳转；明确示例链接不识别账户', async t => {
+  const { app, visits } = fixture(t, { family: null, supported: false });
+  let resolve;
+  t.mock.method(api, 'call', () => new Promise(yes => { resolve = yes; }));
+  const page = splash(app, true);
+  const request = page.onLoad();
+  page.onHide();
+  resolve({ hasAccount: true });
+  await request;
+  assert.equal(visits.length, 0);
+  page.onShow();
+  assert.equal(visits[0].options.url, '/pages/tree/index');
+  launchAd.begin(app, { path: 'pages/example/index', query: { slug: 'shared' } });
+  assert.equal(app._launchAd.resolveDefault, false);
+});

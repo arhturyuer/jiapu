@@ -139,3 +139,12 @@ test('邀请默认不读取，展开失败可独立重试、分页、折叠复�
   assert.equal(h.page.data.invitesExpanded, true); assert.equal(h.calls(), count + 1);
   const viewer = management('viewer'); await viewer.page.onShow(); await viewer.page.toggleInvites(); assert.equal(viewer.calls(), 0);
 });
+
+test('管理页资料和邀请整行按钮显式覆盖原生宽度及阅读模式缩进', () => {
+  const css = fs.readFileSync('miniprogram/pages/family-manage/index.wxss', 'utf8');
+  const rule = css.match(/\.reading-root \.manage-page button\.manage-profile-entry,\s*\.reading-root \.manage-page button\.invite-heading\s*\{([^}]+)\}/);
+  assert.ok(rule, '使用高优先级选择器覆盖原生按钮默认尺寸');
+  for (const declaration of ['width: 100%', 'max-width: none', 'margin: 0', 'padding: 0', 'justify-content: space-between', 'text-align: left']) {
+    assert.ok(rule[1].includes(declaration), declaration);
+  }
+});

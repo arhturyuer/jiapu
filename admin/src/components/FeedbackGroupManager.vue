@@ -6,10 +6,21 @@ interface FeedbackGroupConfig {
   available: boolean;
   qrCodeUrl: string;
   updatedAt: string | null;
+  expiresAt?: string | null;
+  fallbackQrCodeUrl?: string;
 }
 
 const config = ref<FeedbackGroupConfig>({ available: false, qrCodeUrl: '', updatedAt: null });
 const imageData = ref('');
+const fallbackImageData = ref('');
+const fallbackPreview = ref('');
+const expiry = ref('');
+function syncExpiry(): void {
+  const value = config.value.expiresAt;
+  if (!value) { expiry.value = ''; return; }
+  const date = new Date(value);
+  expiry.value = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+}
 const selectedName = ref('');
 const localPreviewUrl = ref('');
 const loading = ref(true);
@@ -28,6 +39,7 @@ async function load(): Promise<void> {
   error.value = '';
   try {
     config.value = await callOps<FeedbackGroupConfig>('feedbackGroup.get');
+    syncExpiry();
   } catch (err) {
     error.value = getErrorMessage(err, '反馈群配置加载失败');
   } finally {
@@ -35,15 +47,18 @@ async function load(): Promise<void> {
   }
 }
 
-function selectImage(event: Event): void {
+function selectImage(event: Event, fallback = false): void {
   const input = event.target as HTMLInputElement;
   const file = input.files && input.files[0];
   error.value = '';
   notice.value = '';
-  imageData.value = '';
-  selectedName.value = '';
-  if (localPreviewUrl.value) URL.revokeObjectURL(localPreviewUrl.value);
-  localPreviewUrl.value = '';
+  if (fallback) { fallbackImageData.value = ''; fallbackPreview.value = ''; }
+  else imageData.value = '';
+  if (!fallback) {
+    selectedName.value = '';
+    if (localPreviewUrl.value) URL.revokeObjectURL(localPreviewUrl.value);
+    localPreviewUrl.value = '';
+  }
   if (!file) return;
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
     error.value = '请选择 PNG、JPEG 或 WebP 格式的二维码图片。';
@@ -57,6 +72,11 @@ function selectImage(event: Event): void {
   }
   const reader = new FileReader();
   reader.onload = function () {
+    if (fallback) {
+      fallbackImageData.value = String(reader.result || '');
+      fallbackPreview.value = fallbackImageData.value;
+      return;
+    }
     imageData.value = String(reader.result || '');
     selectedName.value = file.name;
     localPreviewUrl.value = URL.createObjectURL(file);
@@ -66,18 +86,22 @@ function selectImage(event: Event): void {
 }
 
 async function replaceQrCode(): Promise<void> {
-  if (!imageData.value || saving.value) return;
-  if (!window.confirm('确认替换用户反馈群二维码？新二维码会立即向小程序用户展示。')) return;
+  if (saving.value) return;
+  if (expiry.value && !fallbackImageData.value && !config.value.fallbackQrCodeUrl) { error.value = '设置有效期时请上传兜底微信二维码。'; return; }
+  if (!window.confirm('确认保存反馈群配置？群码到期后将展示兜底微信二维码。')) return;
   saving.value = true;
   error.value = '';
   notice.value = '';
   try {
-    config.value = await callOps<FeedbackGroupConfig>('feedbackGroup.update', { imageData: imageData.value });
+    config.value = await callOps<FeedbackGroupConfig>('feedbackGroup.update', { imageData: imageData.value || undefined, fallbackImageData: fallbackImageData.value || undefined, expiresAt: expiry.value ? new Date(expiry.value).toISOString().replace('.000Z', 'Z') : null });
     imageData.value = '';
     selectedName.value = '';
     if (localPreviewUrl.value) URL.revokeObjectURL(localPreviewUrl.value);
     localPreviewUrl.value = '';
-    notice.value = '反馈群二维码已替换并记录运营审计。';
+    fallbackImageData.value = '';
+    fallbackPreview.value = '';
+    syncExpiry();
+    notice.value = '反馈群配置已保存并记录运营审计。';
   } catch (err) {
     error.value = getErrorMessage(err, '二维码替换失败');
   } finally {
@@ -105,10 +129,15 @@ onMounted(load);
         <p class="eyebrow">替换二维码</p>
         <h2>上传新的群二维码</h2>
         <p class="muted">支持 PNG、JPEG、WebP，最大 1MB。替换后小程序将展示新二维码。</p>
-        <label class="upload-control">选择二维码图片<input type="file" accept="image/png,image/jpeg,image/webp" @change="selectImage" /></label>
+        <label class="upload-control">选择二维码图片<input type="file" accept="image/png,image/jpeg,image/webp" @change="selectImage($event)" :disabled="saving" /></label>
         <p v-if="selectedName" class="selected-file">已选择：{{ selectedName }}</p>
         <img v-if="localPreviewUrl" :src="localPreviewUrl" alt="待替换二维码预览" class="feedback-qr preview" />
-        <button class="primary" type="submit" :disabled="!imageData || saving">{{ saving ? '正在替换…' : '确认替换二维码' }}</button>
+        <label>群二维码有效期（本机时区，精确到秒）<input v-model="expiry" type="datetime-local" step="1" :disabled="saving" /></label>
+        <p class="muted">留空表示不设有效期；到期时自动切换为下方微信二维码。</p>
+        <h2>兜底微信二维码</h2>
+        <img v-if="fallbackPreview || config.fallbackQrCodeUrl" :src="fallbackPreview || config.fallbackQrCodeUrl" alt="兜底微信二维码" class="feedback-qr" />
+        <label class="upload-control">选择兜底微信二维码<input type="file" accept="image/png,image/jpeg,image/webp" @change="selectImage($event, true)" :disabled="saving" /></label>
+        <button class="primary" type="submit" :disabled="loading || saving || (!imageData && !config.available)">{{ saving ? '正在保存…' : '保存配置' }}</button>
       </form>
     </div>
   </section>

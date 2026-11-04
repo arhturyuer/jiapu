@@ -57,3 +57,41 @@
 .member-copy { flex-basis: 140px; overflow-wrap: anywhere; }
 .member-action { min-height: 44px; width: auto; padding: 8px 0; background: transparent; font-size: var(--reading-font-13, 14px); }
 .reading-elder .member-action, .reading-elder .manage-profile-entry, .reading-elder .invite-heading { min-height: 60px; }
+
+/* Module content shares the profile entry's card inset. */
+.manage-module { padding: 12px; }
+.manage-section > .member-list { padding: 0 12px; }
+.manage-module .member-list, .manage-module .invite-list { padding: 0; }
+.manage-module .section-heading, .invite-heading { min-height: 44px; padding: 0; margin: 0; line-height: 1.45; }
+.manage-description { margin: 4px 0 12px; }
+.manage-profile-entry { margin: 0; line-height: 1.45; }
+.manage-profile-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.manage-profile-entry .setting-title { font-size: var(--reading-font-17, 17px); font-weight: 650; }
+.invite-heading .muted-text { flex-shrink: 0; }
+.member-row { column-gap: 9px; row-gap: 8px; }
+.member-avatar { flex: none; margin-right: 0; }
+.member-copy { flex: 1; min-width: 100px; line-height: 1.6; }
+.member-action { flex: none; margin: 0 0 0 auto; padding: 8px; text-align: center; line-height: 1.45; }
+.invite-row { padding: 12px 0; }
+.revoke-button { margin: 0; min-height: 44px; height: auto; padding: 8px; line-height: 1.45; }
+.empty-invite { padding: 20px 0; }
+.reading-elder .manage-module .section-heading, .reading-elder .revoke-button { min-height: 60px; }
+@media (max-width: 360px) {
+  .reading-large .member-copy, .reading-elder .member-copy { min-width: calc(100% - 45px); }
+}
+
+/* Override native default-size button constraints and reading-mode padding. */
+.reading-root .manage-page button.manage-profile-entry,
+.reading-root .manage-page button.invite-heading {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  line-height: 1.45;
+}
+.reading-root .manage-page button.manage-profile-entry { padding: 12px 0; }

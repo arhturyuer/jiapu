@@ -155,3 +155,17 @@ test('下载中清理和新请求优先均清除旧落地文件，不覆盖新�
   assert.equal(h.files.size, 0);
   assert.equal(h.cache.peekFeedback(h.app), null);
 });
+
+test('群码缓存精确到期失效，不等待十二小时缓存期限', async () => {
+  const h = harness();
+  h.api.call = async () => ({ available: true, qrCodeUrl: 'https://fixture.test/group', expiresAt: new Date(1001000).toISOString() });
+  const first = await h.cache.getFeedback(h.app);
+  h.advance(999);
+  assert.ok(h.restart().peekFeedback(h.app));
+  h.advance(1);
+  assert.equal(h.restart().peekFeedback(h.app), null);
+  assert.equal(h.files.has(first.qrCodeUrl), false);
+  h.api.call = async () => ({ available: true, qrCodeUrl: 'https://fixture.test/fallback', expiresAt: null });
+  await h.cache.getFeedback(h.app);
+  assert.equal(h.downloads.at(-1), 'https://fixture.test/fallback');
+});

@@ -459,7 +459,9 @@ test('用户反馈群二维码由运营后台受控替换并在小程序双入�
   assert.match(opsApi, /cloud\.uploadFile/);
   assert.match(opsApi, /ops\.feedback_group\.update/);
   assert.match(opsApi, /'feedbackGroup\.update': feedbackGroupUpdate/);
-  assert.match(admin, /确认替换二维码/);
+  assert.match(admin, /保存配置/);
+  assert.match(admin, /type="datetime-local" step="1"/);
+  assert.match(admin, /fallbackImageData/);
   assert.match(admin, /feedbackGroup\.update/);
   assert.match(jobs, /'feedback_group_settings'/);
 });
