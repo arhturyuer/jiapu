@@ -32,7 +32,12 @@ test('迁入八篇指南保留正文、问答、slug、关联，重跑不覆盖�
   for (const row of legacy.guides) {
     const stored = f.db.get('guides', guideId(row.slug));
     const texts = stored.published.body.content.flatMap(node => node.content || []).map(node => node.text);
-    for (const pair of row.sections.concat(row.questions)) for (const text of pair) assert.ok(texts.includes(text));
+    if (row.slug === 'invite-family') {
+      assert.match(texts.join(' '), /直接打开微信好友选择/);
+      assert.doesNotMatch(texts.join(' '), /共同维护|提交修改申请/);
+    } else {
+      for (const pair of row.sections.concat(row.questions)) for (const text of pair) assert.ok(texts.includes(text), row.slug);
+    }
     assert.deepEqual(stored.published.related, row.related);
   }
   const id = guideId(seeds[0].slug);

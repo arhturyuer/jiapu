@@ -27,11 +27,11 @@
   <view class="empty-panel" wx:elif="{{!currentFamily}}">
     <view class="empty-mark">谱</view>
     <text class="empty-title">从一个人开始</text>
-    <text class="empty-description">几分钟建立第一张家谱，再邀请家人一起补完整。</text>
+    <text class="empty-description">几分钟建立第一张家谱，再转发给家人查看。</text>
     <view class="empty-guide-actions">
       <button class="primary-button empty-action" bindtap="openCreateFamily">创建家谱</button>
       <button class="secondary-button empty-action" bindtap="openExamples">浏览示例家谱</button>
-      <text data-reading-control="true" aria-role="button" class="invite-help" bindtap="showAcceptInviteHelp">收到家人邀请，在微信中打开邀请卡片</text>
+      <text data-reading-control="true" aria-role="button" class="invite-help" bindtap="showAcceptInviteHelp">收到家人分享，在微信中打开家谱卡片</text>
     </view>
   </view>
 
@@ -41,15 +41,11 @@
         <text class="view-mode-label">{{viewMode === 'perspective' ? '从' + viewpointName + '看' : '全谱浏览'}}</text><view class="toolbar-arrow" aria-hidden="true"></view>
       </view>
       <view data-reading-control="true" aria-role="button" class="toolbar-export" bindtap="openExportSheet" aria-label="导出家谱，选择图片或PDF"><text class="toolbar-action-label">导出</text><view class="toolbar-arrow" aria-hidden="true"></view></view>
-      <view data-reading-control="true" aria-role="button" class="toolbar-share landscape-hidden" bindtap="startShare"><text class="toolbar-action-label">邀请家人</text></view>
+      <button class="toolbar-share landscape-hidden" wx:if="{{familyForward.status === 'ready' && familyForward.familyId === currentFamily._id}}" open-type="share" data-forward-view="full"><text class="toolbar-action-label">转发</text></button>
+        <button wx:else class="toolbar-share landscape-hidden" disabled="{{familyForward.status !== 'error' || familyForward.familyId !== currentFamily._id}}" data-forward-view="full" bindtap="retryForward"><text class="toolbar-action-label">{{familyForward.status === 'error' && familyForward.familyId === currentFamily._id ? '重试' : '准备中'}}</text></button>
     </view>
 
-    <view class="tree-share-reminder" wx:if="{{showShareReminder && !showMyMiniProgramGuide}}">
-      <view class="tree-share-reminder-copy"><text class="tree-share-reminder-title">邀请家人一起补全</text><text class="tree-share-reminder-desc">已有 {{currentFamily.personCount}} 位家人，分享给家庭群，一起把家谱补完整。</text></view>
-      <view class="tree-share-reminder-actions"><button class="tree-share-reminder-invite" bindtap="startShare">邀请家人</button><button class="tree-share-reminder-dismiss" bindtap="dismissShareReminder">暂不分享</button></view>
-    </view>
-
-    <view class="tree-top-ad" wx:elif="{{topAdVisible && !showMyMiniProgramGuide && !isCleanScreen && (!isLandscape || isLargeDevice)}}">
+    <view class="tree-top-ad" wx:if="{{topAdVisible && !showMyMiniProgramGuide && !isCleanScreen && (!isLandscape || isLargeDevice)}}">
       <ad-custom class="tree-top-ad-template" unit-id="{{topAdUnitId}}" data-version="{{topAdVersion}}" bindload="adLoad" binderror="adError" bindclose="adClose"></ad-custom>
       <view class="tree-top-ad-actions" wx:if="{{topAdLoaded}}">
         <button class="tree-top-ad-close" aria-label="关闭广告" bindtap="dismissTopAd">
@@ -199,10 +195,13 @@
             <text class="action-title">调整子女排行</text>
             <text class="action-desc">按出生日期与已确认顺序排列</text>
           </view>
-          <view data-reading-control="true" aria-role="button" class="action-cell action-cell-wide" bindtap="shareSelectedPerson">
-            <text class="action-title">从{{selectedPerson.name}}分享</text>
+          <button wx:if="{{personForward.status === 'ready' && personForward.familyId === currentFamily._id && personForward.personId === selectedPerson._id}}" class="action-cell action-cell-wide forward-person" open-type="share" data-forward-view="perspective">
+            <text class="action-title">从{{selectedPerson.name}}视角转发</text>
             <text class="action-desc">家人打开后直接看到{{selectedPerson.name}}视角</text>
-          </view>
+          </button>
+          <button wx:else class="action-cell action-cell-wide forward-person" disabled="{{personForward.status !== 'error' || personForward.personId !== selectedPerson._id}}" data-forward-view="perspective" bindtap="retryForward">
+            <text class="action-title">{{personForward.status === 'error' && personForward.personId === selectedPerson._id ? '重新准备转发' : '正在准备转发'}}</text>
+          </button>
         </view>
         <view class="member-relation-section" wx:if="{{canEdit}}">
           <text class="member-relation-title">添加亲属</text>
@@ -298,32 +297,9 @@
     </view>
   </view>
 
-  <view class="sheet-mask" wx:if="{{showShareSheet}}" bindtap="closeShareSheet">
-    <view data-reading-control="true" aria-role="button" class="bottom-sheet" catchtap="stopEvent">
-      <view class="sheet-handle"></view>
-      <view class="sheet-title">{{shareMode === 'perspective' ? '分享给家人' : '邀请家人'}}</view>
-      <view class="share-summary surface-card" wx:if="{{shareMode === 'perspective'}}">
-        <text class="share-summary-title">{{'从' + sharePersonName + '看家谱'}}</text>
-        <text class="share-summary-desc">分享卡片可在邀请管理中撤销。</text>
-      </view>
-      <text class="share-help" wx:else>家人将从完整家谱进入，可以随时切换任意成员视角。</text>
-      <text class="share-label" wx:if="{{shareMode === 'perspective'}}">家人打开后的权限</text>
-      <view class="share-role-options {{shareMode === 'perspective' ? '' : 'share-invite-options'}}">
-        <view data-reading-control="true" aria-role="button" class="share-role {{shareRole === 'member' ? 'selected' : ''}}" data-role="member" bindtap="chooseShareRole" wx:if="{{currentRole !== 'viewer'}}">
-          <text class="share-role-title">共同补全</text>
-          <text class="share-role-desc">{{shareMode === 'perspective' ? '可补资料，关键修改需审核' : '可补普通资料，关键修改需审核'}}</text>
-        </view>
-        <view data-reading-control="true" aria-role="button" class="share-role {{shareRole === 'viewer' ? 'selected' : ''}}" data-role="viewer" bindtap="chooseShareRole">
-          <text class="share-role-title">仅查看</text>
-          <text class="share-role-desc">可以看全谱和切换视角</text>
-        </view>
-      </view>
-      <button class="primary-button sheet-button" wx:if="{{!shareReady}}" loading="{{shareCreating}}" disabled="{{shareCreating}}" bindtap="prepareShare">{{shareCreating ? '正在准备微信邀请' : '重新准备微信邀请'}}</button>
-      <button class="primary-button sheet-button" wx:else open-type="share">转发给微信好友</button>
-    </view>
-  </view>
 </view>
 <canvas type="2d" id="tree-share-card" class="share-card-canvas"></canvas>
+<canvas type="2d" id="tree-forward-card" class="share-card-canvas"></canvas>
 <canvas type="2d" id="tree-poster-canvas" class="tree-poster-canvas"></canvas>
 <view class="poster-generating" wx:if="{{posterGenerating}}"><view aria-hidden="true" class="loading-dot"></view><text>正在生成图片</text></view>
 

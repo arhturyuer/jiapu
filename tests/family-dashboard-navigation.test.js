@@ -16,7 +16,7 @@ test('家庭卡片只展示资料，管理操作位于卡片之外', function ()
   const card = template.slice(template.indexOf('class="family-hero surface-card"'), template.indexOf('<view class="family-actions"'));
   assert.match(card, /family-card-arrow/);
   assert.doesNotMatch(card, /bindtap="openMembership"|invite-button|progress-track|contribution-entry|family-profile-entry/);
-  assert.match(template, /class="family-actions"[\s\S]*class="invite-button" bindtap="openShareSheet"/);
+  assert.match(template, /class="family-actions"[\s\S]*class="invite-button"[^>]*open-type="share"/);
   assert.match(template, /setting-row" bindtap="openMembership"/);
   assert.match(template, /setting-row" bindtap="openContributions"/);
 
@@ -109,16 +109,26 @@ test('家庭页顶部卡片在窄屏完整展示家谱名称', function () {
   assert.doesNotMatch(style, /\.family-name\s*\{[^}]*text-overflow:\s*ellipsis/);
 });
 
-test('首次引导与家谱邀请卡使用紧凑分享按钮', function () {
+test('家庭页顶部转发下方直接展示资料完整度，家谱工具栏和人物操作继续提供转发', function () {
   const familyTemplate = read('miniprogram/pages/members/index.wxml');
-  const familyStyle = read('miniprogram/pages/members/index.wxss');
   const treeTemplate = read('miniprogram/pages/tree/index.wxml');
-  const treeStyle = read('miniprogram/pages/tree/index.wxss');
+  const largeScreenStyle = read('miniprogram/styles/large-screen.wxss');
 
-  assert.match(familyTemplate, /onboarding-share-button[^>]*>去分享<\/button>/);
-  assert.match(familyStyle, /\.onboarding-share-button\s*\{[^}]*width:\s*120rpx[^}]*flex:\s*none/);
-  assert.match(treeTemplate, /tree-share-reminder-invite[^>]*>邀请家人<\/button>/);
-  assert.match(treeStyle, /\.tree-share-reminder-invite\s*\{[^}]*width:120rpx[^}]*white-space:nowrap/);
+  assert.match(familyTemplate, /class="family-actions"[^\n]*open-type="share" data-forward-view="full"[^\n]*<\/view>\s*<view class="family-completion"/);
+  assert.match(largeScreenStyle, /@media \(min-width: 1024px\)[\s\S]*?\.family-page \.family-actions,\s*page \.family-page \.family-completion[^{}]*\{ grid-column:1 \/ -1; \}/);
+  assert.match(treeTemplate, /class="toolbar-share[^"]*"[^>]*open-type="share" data-forward-view="full"/);
+  assert.match(treeTemplate, /open-type="share" data-forward-view="perspective"/);
+});
+
+test('人物视角转发的原生按钮跨两列，与人物操作卡对齐', function () {
+  const template = read('miniprogram/pages/tree/index.wxml');
+  const style = read('miniprogram/pages/tree/index.wxss');
+  assert.equal((template.match(/class="action-cell action-cell-wide forward-person"/g) || []).length, 2);
+  assert.match(style, /\.action-cell-wide\s*\{\s*grid-column: 1 \/ -1;/);
+  const buttonStyle = style.match(/\.action-grid button\.forward-person\s*\{([^}]+)\}/)[1];
+  for (const property of ['box-sizing: border-box', 'width: 100%', 'min-width: 0', 'max-width: none', 'margin: 0', 'font: inherit', 'overflow-wrap: anywhere']) {
+    assert.ok(buttonStyle.split(';').map(value => value.trim()).includes(property), property);
+  }
 });
 
 test('成员列表可搜索并进入人物资料', function () {

@@ -109,14 +109,16 @@ test('权限、缺本人、重复、跨谱、缺版本和零配偶拒绝且不�
   assert.equal((await service('admin', fixture(0)).reorder(['self'])).code, 'SPOUSE_ORDER_NOT_NEEDED');
 });
 
-test('普通成员审核通过才生效，过期申请拒绝、拒绝审核保留原序', async () => {
+test('历史申请审核通过才生效，过期申请拒绝、拒绝审核保留原序', async () => {
   for (const mode of ['approve', 'stale', 'reject']) {
-    const h = service('member', fixture(1)); const result = await h.reorder(['wife0', 'self']);
-    assert.equal(result.success, true, result.message); assert.equal(result.data.pending, true);
+    const h = service('admin', fixture(1));
+    h.db.put('change_requests', 'old-spouse-order', {
+      familyId: 'family', type: 'reorder_spouses', status: 'pending',
+      payload: { personId: 'self', orderedPersonIds: ['wife0', 'self'], relationRevision: 0 }
+    });
     assert.equal(h.db.get('persons', 'self').spouseDisplayOrder, undefined);
-    const membership = h.db.get('family_memberships', membershipId); h.db.put('family_memberships', membershipId, { ...membership, role: 'admin' });
     if (mode === 'stale') h.db.put('families', 'family', { ...h.db.get('families', 'family'), relationRevision: 1 });
-    const reviewed = await h.call({ type: 'change.review', changeRequestId: result.data.requestId, decision: mode === 'reject' ? 'reject' : 'approve' });
+    const reviewed = await h.call({ type: 'change.review', changeRequestId: 'old-spouse-order', decision: mode === 'reject' ? 'reject' : 'approve' });
     assert.equal(reviewed.success, mode !== 'stale', JSON.stringify(reviewed));
     assert.deepEqual(h.db.get('persons', 'self').spouseDisplayOrder, mode === 'approve' ? ['wife0', 'self'] : undefined);
   }

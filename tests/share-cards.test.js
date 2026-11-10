@@ -111,9 +111,9 @@ test('邀请落地页仅展示核心信息且没有举报入口', function () {
   const wxml = fs.readFileSync(path.join(root, 'miniprogram/pages/invite/index.wxml'), 'utf8');
   const js = fs.readFileSync(path.join(root, 'miniprogram/pages/invite/index.js'), 'utf8');
   assert.doesNotMatch(wxml, /family-description|举报这条邀请|reportInvite/);
-  assert.match(wxml, /仅受邀家人可访问/);
+  assert.match(wxml, /打开后可从你的家谱列表再次查看/);
   assert.match(wxml, /wx:if="\{\{isPerspective\}\}"/);
-  assert.match(js, /roleText: data\.role === 'member' \? '共同维护' : '仅查看'/);
-  assert.match(js, /actionText: data\.role === 'member' \? '加入家谱' : '加入并查看'/);
+  assert.match(js, /roleText: '仅查看'/);
+  assert.match(js, /actionText: '查看家谱'/);
   assert.doesNotMatch(js, /reportInvite/);
 });

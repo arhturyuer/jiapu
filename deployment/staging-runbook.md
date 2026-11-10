@@ -73,4 +73,21 @@ cp deployment/staging.local.env.example deployment/staging.local.env
 
 长期测试仅使用虚构姓名、测试图片和 staging 测试账号；不得从生产导出并导入个人资料或家谱数据。需要验证恢复流程时，先在 staging 自己创建的测试数据上演练。
 
+### 单人管理与只读转发
+
+- 先核对实际 staging 函数列表及客户端调用权限。存在可调用的 `familyFunctions` 时，须验证其写入权限同样受限后才切换。先部署并回读兼容的 `youpuUserApi` 和 `youpuJobs`，确认旧客户端无法发出协作邀请或增设管理员。
+- 从仓库根目录在受控终端加载 `deployment/staging.local.env` 后执行预演。预演列出扫描数量和需要确认管理者的家谱。确认目标及预演结果后执行应用，并再次预演核对例外。迁移可从头重跑，每份已完成家谱保留已选管理者。只更新归属与角色，原人物、关系、旧分享卡及待审核申请保留。
+
+  ```bash
+  set -a
+  source deployment/staging.local.env
+  set +a
+  export DEPLOYMENT_TARGET=staging
+  node deployment/migrate-family-ownership.mjs "$STAGING_ENV_ID" --dry-run
+  node deployment/migrate-family-ownership.mjs "$STAGING_ENV_ID" --apply
+  ```
+
+- 无法确定家谱管理者时列入受控交接，先确认人选再恢复写入。迁移顺带更新未被运营编辑的默认转发指南，运营自定义稿件通过后台单独核对。回滚须保留阻断新增协作的兼容逻辑与已写入的唯一管理权。
+- 验收入口为 staging 小程序 `develop` 家谱页、家庭页、人物操作及转发落地页。用虚构家谱分别验证管理者、原协作者和新查看者，检查全谱与人物转发、原始卡片限制、保存和退出、历史审批及并发转让。最后清理该次验收的虚构数据。
+
 家庭会员的 staging 验收步骤见 [家庭会员 staging 验收手册](../docs/家庭会员staging验收手册.md)。

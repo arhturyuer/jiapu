@@ -10,6 +10,11 @@ function cleanDate(value) {
   return /^\d{4}(-\d{2})?(-\d{2})?$/.test(text) ? text : '';
 }
 
+function effectiveFamilyRole(family, membership) {
+  if (membership.role !== 'admin') return 'viewer';
+  return typeof family.ownerUserId !== 'string' || family.ownerUserId === membership.userId ? 'admin' : 'viewer';
+}
+
 function roleAllows(role, allowedRoles) {
   return ACTIVE_ROLES.includes(role) && (!allowedRoles || !allowedRoles.length || allowedRoles.includes(role));
 }
@@ -118,6 +123,7 @@ module.exports = {
   cleanText: cleanText,
   cleanDate: cleanDate,
   roleAllows: roleAllows,
+  effectiveFamilyRole: effectiveFamilyRole,
   canonicalPair: canonicalPair,
   relationDefinition: relationDefinition,
   relatedRelationEdges: relatedRelationEdges,

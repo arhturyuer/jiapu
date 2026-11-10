@@ -91,7 +91,6 @@ const MUTATION_TYPES = new Set([
   'family.setPreference',
   'family.markOnboardingShared',
   'family.dismissShareReminder',
-  'membership.updateRole',
   'membership.transferAdmin',
   'membership.leave',
   'person.createRelated',
@@ -176,10 +175,6 @@ function cleanPersonIds(value, limit) {
     if (id && result.indexOf(id) < 0 && result.length < (limit || 50)) result.push(id);
   });
   return result;
-}
-
-function cleanRole(value) {
-  return ACTIVE_ROLES.includes(value) ? value : 'viewer';
 }
 
 function hash(value, length) {
@@ -352,7 +347,9 @@ async function sendNotificationEvent(eventId) {
   }
   const sourceUser = notification.notificationType === 'join' ? await maybeGet(db, 'users', source.userId) : null;
   const memberships = await listAll('family_memberships', { familyId: notification.familyId, status: 'active' }, 50000);
-  const recipientIds = subscriptionNotification.recipients(notification, memberships);
+  const recipientIds = subscriptionNotification.recipients(notification, memberships.map(function (item) {
+    return Object.assign({}, item, { role: domain.effectiveFamilyRole(family, item) });
+  }));
   const results = await Promise.all(recipientIds.map(async function (recipientId) {
     const recipient = await maybeGet(db, 'users', recipientId);
     if (!recipient || recipient.status !== 'active' || !recipient.openid) return 0;
@@ -374,7 +371,7 @@ async function sendNotificationEvent(eventId) {
     if (!latestFamily || latestFamily.status !== 'active' || !latestSource ||
       (notification.notificationType === 'join' ? latestSource.status !== 'active' : latestSource.status !== 'pending') ||
       !latestMembership || latestMembership.status !== 'active' ||
-      (latestMembership.role !== 'admin' && !(notification.notificationType === 'join' && recipientId === notification.inviterId))) {
+      (domain.effectiveFamilyRole(latestFamily, latestMembership) !== 'admin' && !(notification.notificationType === 'join' && recipientId === notification.inviterId))) {
       await db.collection('notifications').doc(deliveryId).update({ data: {
         status: 'skipped', resultCode: 'RECIPIENT_NO_LONGER_ELIGIBLE', updatedAt: db.serverDate()
       } });
@@ -439,6 +436,7 @@ function publicFamily(family, currentRole) {
     createdAt: family.createdAt || null,
     updatedAt: family.updatedAt || null,
     currentRole: currentRole || '',
+    canTransferManagement: currentRole === 'admin' && family.status === 'active' && family.ownerRolesMigrated === true,
     membership: {
       active: familyMembership.active,
       lifetime: familyMembership.lifetime,
@@ -687,7 +685,8 @@ async function requireMembership(familyId, roles, scope, openidOverride, options
   const openid = openidOverride || getOpenid();
   const remembered = (!scope || scope === db) && requestContext.access(familyId, userId(openid));
   const family = remembered ? remembered.family : await getFamily(scope || db, familyId, options);
-  const membership = remembered ? remembered.membership : await getMembership(scope || db, familyId, openid);
+  const stored = remembered ? remembered.membership : await getMembership(scope || db, familyId, openid);
+  const membership = stored && Object.assign({}, stored, { role: domain.effectiveFamilyRole(family, stored) });
   assert(membership, 'NO_FAMILY_ACCESS', '你还不是这个家谱的成员');
   if (roles && roles.length) {
     assert(domain.roleAllows(membership.role, roles), 'NO_PERMISSION', '当前身份不能执行这个操作');
@@ -934,9 +933,8 @@ async function mutate(type, event, openid, handler) {
     });
     return result || {};
   });
-  const notify = (type === 'invite.accept' && result && !result.alreadyJoined) ||
-    (['person.createRelated', 'relation.linkExisting', 'relation.reorderChildren', 'relation.reorderSpouses', 'person.update'].includes(type) && result && result.pending);
-  if (notify && notificationTemplateIds()[type === 'invite.accept' ? 'join' : 'review']) {
+  const notify = type === 'invite.accept' && result && !result.alreadyJoined;
+  if (notify && notificationTemplateIds().join) {
     const eventId = notificationEventId(type, openid, requestId);
     await sendNotificationEvent(eventId).catch(async function (error) {
       await db.collection('notifications').doc(eventId).update({ data: {
@@ -1050,16 +1048,6 @@ function relatedOptions(source) {
     sharedParentIds: cleanPersonIds(value.sharedParentIds, 2),
     sharedChildIds: cleanPersonIds(value.sharedChildIds, 30)
   };
-}
-
-function relationSelectionSummary(relationType, options) {
-  const selected = relatedOptions(options);
-  const parts = [relationType === 'sibling' ? '通过共同父母建立兄弟姐妹关系' : '建立' + relationTypeLabel(relationType) + '关系'];
-  if (selected.coParentId) parts.push('同时关联另一位父母');
-  if (selected.parentPartnerId) parts.push('同时确认父母伴侣关系');
-  if (selected.sharedParentIds.length) parts.push('共同父母 ' + selected.sharedParentIds.length + ' 位');
-  if (selected.sharedChildIds.length) parts.push('共同子女 ' + selected.sharedChildIds.length + ' 位');
-  return parts.join('；');
 }
 
 async function preloadRelatedPeopleTx(transaction, familyId, rawOptions) {
@@ -1352,7 +1340,7 @@ async function accountRequestDeletion(event) {
   }, 40);
   for (const membership of adminMemberships) {
     const family = await maybeGet(db, 'families', membership.familyId);
-    if (family && family.status === 'active' && Number(family.adminCount || 1) <= 1) {
+    if (family && family.status === 'active' && domain.effectiveFamilyRole(family, membership) === 'admin' && Number(family.adminCount || 1) <= 1) {
       throw new BusinessError('LAST_ADMIN', '请先转让“' + cleanText(family.name, 30) + '”的管理员或归档家谱，再申请注销', {
         familyId: family._id,
         familyName: cleanText(family.name, 30),
@@ -1366,7 +1354,7 @@ async function accountRequestDeletion(event) {
       const membership = await mustGet(transaction, 'family_memberships', membershipSnapshot._id, 'MEMBERSHIP_NOT_FOUND', '家庭身份发生变化，请重试');
       if (membership.status !== 'active' || membership.role !== 'admin') continue;
       const family = await mustGet(transaction, 'families', membership.familyId, 'FAMILY_NOT_FOUND', '家谱状态发生变化，请重试');
-      assert(family.status !== 'active' || Number(family.adminCount || 1) > 1, 'LAST_ADMIN', '请先转让“' + cleanText(family.name, 30) + '”的管理员或归档家谱，再申请注销', {
+      assert(family.status !== 'active' || domain.effectiveFamilyRole(family, membership) !== 'admin' || Number(family.adminCount || 1) > 1, 'LAST_ADMIN', '请先转让“' + cleanText(family.name, 30) + '”的管理员或归档家谱，再申请注销', {
         familyId: family._id,
         familyName: cleanText(family.name, 30),
         remediation: 'transfer_or_archive'
@@ -1458,6 +1446,8 @@ async function familyCreate(event) {
         name: name,
         description: description,
         creatorId: user._id,
+        ownerUserId: user._id,
+        ownerRolesMigrated: true,
         status: 'active',
         privacy: 'private',
         schemaVersion: 3,
@@ -1551,7 +1541,7 @@ async function familyList(event) {
     const family = familiesById.get(membership.familyId);
     if (!family || !['active', 'archived'].includes(family.status)) continue;
     if (!event.includeArchived && family.status !== 'active') continue;
-    families.push(publicFamily(family, membership.role));
+    families.push(publicFamily(family, domain.effectiveFamilyRole(family, membership)));
   }
   return { families: families, nextCursor: page.nextCursor, hasMore: page.hasMore };
 }
@@ -1772,7 +1762,7 @@ async function familyDashboard(event) {
         _id: item._id,
         displayName: item.displayName || '家人',
         avatarAssetId: item.avatarAssetId || '',
-        role: item.role,
+        role: domain.effectiveFamilyRole(family, item),
         joinedAt: item.joinedAt
       };
     }),
@@ -1837,13 +1827,13 @@ async function familyDismissShareReminder(event) {
 async function membershipList(event) {
   const openid = getOpenid();
   await requireActiveUser(openid);
-  await requireMembership(event.familyId, ACTIVE_ROLES, db, openid);
+  const access = await requireMembership(event.familyId, ACTIVE_ROLES, db, openid);
   const page = await listPage('family_memberships', { familyId: event.familyId, status: 'active' }, event, ['joinedAt']);
   page.items = page.items.map(function (item) {
     return {
       _id: item._id,
       familyId: item.familyId,
-      role: item.role,
+      role: domain.effectiveFamilyRole(access.family, item),
       displayName: item.displayName || '家人',
       avatarAssetId: item.avatarAssetId || '',
       status: item.status,
@@ -1853,65 +1843,27 @@ async function membershipList(event) {
   return page;
 }
 
-async function membershipUpdateRole(event) {
-  const openid = getOpenid();
-  await requireActiveUser(openid);
-  assert(ACTIVE_ROLES.includes(event.role), 'INVALID_ROLE', '请选择有效的家庭角色');
-  const role = event.role;
-  return mutate('membership.updateRole', event, openid, async function (transaction) {
-    const access = await requireMembership(event.familyId, ['admin'], transaction, openid);
-    const target = await mustGet(transaction, 'family_memberships', event.membershipId, 'MEMBERSHIP_NOT_FOUND', '家庭成员不存在');
-    assert(target.familyId === event.familyId && target.status === 'active', 'MEMBERSHIP_NOT_FOUND', '家庭成员不存在');
-    let adminDelta = 0;
-    if (target.role === 'admin' && role !== 'admin') {
-      assert(Number(access.family.adminCount || 1) > 1, 'LAST_ADMIN', '请先转让管理员，再调整自己的角色');
-      adminDelta = -1;
-    } else if (target.role !== 'admin' && role === 'admin') {
-      const targetUser = await mustGet(transaction, 'users', target.userId, 'USER_NOT_FOUND', '家庭成员账户不存在');
-      assert(targetUser.status === 'active', 'TARGET_ACCOUNT_UNAVAILABLE', '该家庭成员账户当前不能成为管理员');
-      adminDelta = 1;
-    }
-    await transaction.collection('family_memberships').doc(target._id).update({ data: { role: role, updatedAt: db.serverDate() } });
-    if (adminDelta) {
-      await transaction.collection('families').doc(event.familyId).update({
-        data: { adminCount: _.inc(adminDelta), updatedAt: db.serverDate() }
-      });
-    }
-    await audit(transaction, {
-      familyId: event.familyId,
-      openid: openid,
-      actorName: access.membership.displayName,
-      action: 'membership.role_update',
-      objectType: 'membership',
-      objectId: target._id,
-      summary: '调整家庭成员角色',
-      requestId: event.requestId
-    });
-    return { membership: Object.assign({}, target, { role: role }) };
-  });
+async function membershipUpdateRole() {
+  throw new BusinessError('ROLE_MANAGEMENT_DISABLED', '家谱由一人管理，请使用转让管理权');
 }
 
 async function membershipTransferAdmin(event) {
   const openid = getOpenid();
   await requireActiveUser(openid);
+  assert(event.keepAdmin !== true, 'SINGLE_MANAGER_REQUIRED', '转让后原管理者将变为只读');
   return mutate('membership.transferAdmin', event, openid, async function (transaction) {
     const access = await requireMembership(event.familyId, ['admin'], transaction, openid);
+    assert(access.family.ownerUserId && access.family.ownerRolesMigrated, 'OWNERSHIP_PENDING', '家谱管理权正在升级，请稍后再转让');
     const target = await mustGet(transaction, 'family_memberships', event.membershipId, 'MEMBERSHIP_NOT_FOUND', '请选择要转让的家庭成员');
     assert(target.familyId === event.familyId && target.status === 'active', 'MEMBERSHIP_NOT_FOUND', '家庭成员不存在');
     assert(target._id !== access.membership._id, 'INVALID_TRANSFER', '请选择其他家庭成员');
     const targetUser = await mustGet(transaction, 'users', target.userId, 'USER_NOT_FOUND', '家庭成员账户不存在');
     assert(targetUser.status === 'active', 'TARGET_ACCOUNT_UNAVAILABLE', '该家庭成员账户当前不能成为管理员');
-    const targetWasAdmin = target.role === 'admin';
     await transaction.collection('family_memberships').doc(target._id).update({ data: { role: 'admin', updatedAt: db.serverDate() } });
-    if (event.keepAdmin !== true) {
-      await transaction.collection('family_memberships').doc(access.membership._id).update({ data: { role: 'member', updatedAt: db.serverDate() } });
-    }
-    const adminDelta = (targetWasAdmin ? 0 : 1) - (event.keepAdmin === true ? 0 : 1);
-    if (adminDelta) {
-      await transaction.collection('families').doc(event.familyId).update({
-        data: { adminCount: _.inc(adminDelta), updatedAt: db.serverDate() }
-      });
-    }
+    await transaction.collection('family_memberships').doc(access.membership._id).update({ data: { role: 'viewer', updatedAt: db.serverDate() } });
+    await transaction.collection('families').doc(event.familyId).update({
+      data: { ownerUserId: target.userId, adminCount: 1, updatedAt: db.serverDate() }
+    });
     await audit(transaction, {
       familyId: event.familyId,
       openid: openid,
@@ -2015,11 +1967,11 @@ async function personCreateRelated(event) {
   await requireOwnedMedia(person.avatarAssetId, openid, event.familyId, 'person_avatar');
   await moderateText(openid, [person.name, person.birthPlace, person.bio].concat(personProfile.texts(person)));
   const selectedOptions = relatedOptions(event);
-  const snapshotAccess = await requireMembership(event.familyId, ['admin', 'member'], db, openid);
+  const snapshotAccess = await requireMembership(event.familyId, ['admin'], db, openid);
   const relations = await listAll('relations', { familyId: event.familyId, status: 'active' }, GRAPH_RELATION_LIMIT);
   const relationRevision = Number(snapshotAccess.family.relationRevision || 0);
   return mutate('person.createRelated', event, openid, async function (transaction) {
-    const access = await requireMembership(event.familyId, ['admin', 'member'], transaction, openid);
+    const access = await requireMembership(event.familyId, ['admin'], transaction, openid);
     assert(Number(access.family.personCount || 0) < GRAPH_PERSON_LIMIT, 'FAMILY_PERSON_LIMIT', '单个家谱最多支持 500 人');
     const payload = {
       familyId: event.familyId,
@@ -2035,24 +1987,6 @@ async function personCreateRelated(event) {
     assert(anchor.familyId === event.familyId && anchor.status === 'active', 'CROSS_FAMILY_RELATION', '中心成员不属于当前家谱');
     validateRelatedSelection(payload.anchorPersonId, '', payload.relationType, payload, relations);
     await preloadRelatedPeopleTx(transaction, event.familyId, payload);
-    if (access.membership.role === 'member') {
-      const result = await transaction.collection('change_requests').add({
-        data: {
-          familyId: event.familyId,
-          type: 'create_related',
-          title: '添加家庭成员“' + person.name + '”',
-          relationSummary: relationSelectionSummary(payload.relationType, payload),
-          payload: payload,
-          status: 'pending',
-          createdBy: userId(openid),
-          requesterName: access.membership.displayName || '家人',
-          createdAt: db.serverDate(),
-          updatedAt: db.serverDate()
-        }
-      });
-      await recordNotificationEvent(transaction, 'review', event, openid, event.familyId, result._id);
-      return { pending: true, requestId: result._id };
-    }
     assert(Number(access.family.relationRevision || 0) === relationRevision, 'GRAPH_CHANGED', '家谱关系刚刚发生变化，请刷新后重试');
     const created = await createRelatedTx(
       transaction,
@@ -2085,17 +2019,6 @@ async function personCreateRelated(event) {
   });
 }
 
-function relationTypeLabel(relationType) {
-  return {
-    father: '父亲',
-    mother: '母亲',
-    spouse: '伴侣',
-    son: '儿子',
-    daughter: '女儿',
-    sibling: '兄弟姐妹'
-  }[relationType] || '亲属';
-}
-
 async function relationLinkExisting(event) {
   const openid = getOpenid();
   await requireActiveUser(openid);
@@ -2105,43 +2028,11 @@ async function relationLinkExisting(event) {
   const relationType = cleanText(event.relationType, 20);
   const selectedOptions = relatedOptions(event);
   existingRelationDefinition(anchorPersonId, relatedPersonId, relationType);
-  const snapshotAccess = await requireMembership(familyId, ['admin', 'member'], db, openid);
+  const snapshotAccess = await requireMembership(familyId, ['admin'], db, openid);
   const relations = await listAll('relations', { familyId: familyId, status: 'active' }, GRAPH_RELATION_LIMIT);
   const relationRevision = Number(snapshotAccess.family.relationRevision || 0);
   return mutate('relation.linkExisting', event, openid, async function (transaction) {
-    const access = await requireMembership(familyId, ['admin', 'member'], transaction, openid);
-    if (access.membership.role === 'member') {
-      const anchor = await mustGet(transaction, 'persons', anchorPersonId, 'PERSON_NOT_FOUND', '中心成员不存在');
-      const related = await mustGet(transaction, 'persons', relatedPersonId, 'PERSON_NOT_FOUND', '所选成员不存在');
-      assert(anchor.familyId === familyId && related.familyId === familyId, 'CROSS_FAMILY_RELATION', '不能关联其他家谱的成员');
-      assertRelationGender(related, relationType);
-      validateRelatedSelection(anchorPersonId, relatedPersonId, relationType, selectedOptions, relations);
-      await preloadRelatedPeopleTx(transaction, familyId, selectedOptions);
-      const result = await transaction.collection('change_requests').add({
-        data: {
-          familyId: familyId,
-          type: 'link_existing_relation',
-          title: '将“' + related.name + '”关联为“' + anchor.name + '”的' + relationTypeLabel(relationType),
-          relationSummary: relationSelectionSummary(relationType, selectedOptions),
-          payload: {
-            anchorPersonId: anchorPersonId,
-            relatedPersonId: relatedPersonId,
-            relationType: relationType,
-            coParentId: selectedOptions.coParentId,
-            parentPartnerId: selectedOptions.parentPartnerId,
-            sharedParentIds: selectedOptions.sharedParentIds,
-            sharedChildIds: selectedOptions.sharedChildIds
-          },
-          status: 'pending',
-          createdBy: userId(openid),
-          requesterName: access.membership.displayName || '家人',
-          createdAt: db.serverDate(),
-          updatedAt: db.serverDate()
-        }
-      });
-      await recordNotificationEvent(transaction, 'review', event, openid, familyId, result._id);
-      return { pending: true, requestId: result._id, person: publicPerson(related) };
-    }
+    const access = await requireMembership(familyId, ['admin'], transaction, openid);
     assert(Number(access.family.relationRevision || 0) === relationRevision, 'GRAPH_CHANGED', '家谱关系刚刚发生变化，请重试');
     const linked = await linkExistingTx(
       transaction,
@@ -2229,7 +2120,7 @@ async function relationReorderChildren(event) {
   assert(rawIds.length === orderedChildIds.length, 'INVALID_CHILD_ORDER', '子女排行不完整或包含重复成员');
   const requestedRevision = Number(event.relationRevision);
   assert(Number.isInteger(requestedRevision) && requestedRevision >= 0, 'GRAPH_REVISION_REQUIRED', '请刷新家谱后再调整排行');
-  const snapshotAccess = await requireMembership(familyId, ['admin', 'member'], db, openid);
+  const snapshotAccess = await requireMembership(familyId, ['admin'], db, openid);
   const parent = await mustGet(db, 'persons', parentPersonId, 'PERSON_NOT_FOUND', '家长成员不存在');
   assert(parent.familyId === familyId && parent.status === 'active', 'CROSS_FAMILY_RELATION', '家长成员不属于当前家谱');
   const relations = await listAll('relations', { familyId: familyId, status: 'active' }, GRAPH_RELATION_LIMIT);
@@ -2237,25 +2128,7 @@ async function relationReorderChildren(event) {
   validateChildOrder(parentPersonId, orderedChildIds, relations);
   assert(Number(snapshotAccess.family.relationRevision || 0) === requestedRevision, 'GRAPH_CHANGED', '家谱关系刚有变化，请刷新后重试');
   return mutate('relation.reorderChildren', event, openid, async function (transaction) {
-    const access = await requireMembership(familyId, ['admin', 'member'], transaction, openid);
-    if (access.membership.role === 'member') {
-      const result = await transaction.collection('change_requests').add({
-        data: {
-          familyId: familyId,
-          type: 'reorder_children',
-          title: '调整“' + parent.name + '”的子女排行',
-          relationSummary: '按出生日期和已确认顺序重排 ' + orderedChildIds.length + ' 位子女',
-          payload: { parentPersonId: parentPersonId, orderedChildIds: orderedChildIds, relationRevision: requestedRevision },
-          status: 'pending',
-          createdBy: userId(openid),
-          requesterName: access.membership.displayName || '家人',
-          createdAt: db.serverDate(),
-          updatedAt: db.serverDate()
-        }
-      });
-      await recordNotificationEvent(transaction, 'review', event, openid, familyId, result._id);
-      return { pending: true, requestId: result._id };
-    }
+    const access = await requireMembership(familyId, ['admin'], transaction, openid);
     assert(Number(access.family.relationRevision || 0) === requestedRevision, 'GRAPH_CHANGED', '家谱关系刚有变化，请刷新后重试');
     await applyChildOrderTx(transaction, familyId, parentPersonId, orderedChildIds, { persons, relations });
     await updateFamilyContent(transaction, familyId, {
@@ -2284,7 +2157,7 @@ async function relationReorderSpouses(event) {
   assert(rawIds.length === ids.length, 'INVALID_SPOUSE_ORDER', '夫妻顺序不完整或包含重复成员');
   const revision = event.relationRevision;
   assert(Number.isInteger(revision) && revision >= 0, 'GRAPH_REVISION_REQUIRED', '请刷新家谱后再调整夫妻顺序');
-  const access = await requireMembership(familyId, ['admin', 'member'], db, openid);
+  const access = await requireMembership(familyId, ['admin'], db, openid);
   const completed = await maybeGet(db, 'idempotency_records', idempotencyId(openid, 'relation.reorderSpouses', cleanText(event.requestId, 80)));
   if (completed && completed.status === 'completed') return completed.result || {};
   const graph = await spouseOrderService.snapshot(familyId);
@@ -2293,18 +2166,8 @@ async function relationReorderSpouses(event) {
   assert(Number(access.family.relationRevision || 0) === revision, 'GRAPH_CHANGED', '家谱关系刚有变化，请刷新后重试');
   require('./pdf-shared/spouse-order').proposal(graph.persons, graph.relations, personId, ids);
   return mutate('relation.reorderSpouses', event, openid, async function (transaction) {
-    const current = await requireMembership(familyId, ['admin', 'member'], transaction, openid);
+    const current = await requireMembership(familyId, ['admin'], transaction, openid);
     assert(Number(current.family.relationRevision || 0) === revision, 'GRAPH_CHANGED', '家谱关系刚有变化，请刷新后重试');
-    if (current.membership.role === 'member') {
-      const request = await transaction.collection('change_requests').add({ data: {
-        familyId, type: 'reorder_spouses', title: '调整“' + person.name + '”的夫妻顺序',
-        relationSummary: '从左到右：' + ids.map(id => graph.persons.find(p => p._id === id).name).join('、'),
-        payload: { personId, orderedPersonIds: ids, relationRevision: revision }, status: 'pending',
-        createdBy: userId(openid), requesterName: current.membership.displayName || '家人', createdAt: db.serverDate(), updatedAt: db.serverDate()
-      } });
-      await recordNotificationEvent(transaction, 'review', event, openid, familyId, request._id);
-      return { pending: true, requestId: request._id };
-    }
     await captureSpouseOrder(transaction, personId, ids, graph);
     await spouseOrderService.reorder(transaction, familyId, personId, ids, graph);
     await updateFamilyContent(transaction, familyId, { data: { hasSpouseDisplayOrder: true, relationRevision: _.inc(1), updatedAt: db.serverDate() } });
@@ -2370,7 +2233,7 @@ async function personUpdate(event) {
   personProfile.assertState(Object.assign({}, snapshot, changes));
   if (changes.gender !== undefined) assertGenderChangeAllowed(snapshot.gender, changes.gender);
   if (changesAffectPersonDates(changes)) assertPersonDates(Object.assign({}, snapshot, changes));
-  await requireMembership(snapshot.familyId, ['admin', 'member'], db, openid);
+  await requireMembership(snapshot.familyId, ['admin'], db, openid);
   if (changes.avatarAssetId) {
     await requireOwnedMedia(changes.avatarAssetId, openid, snapshot.familyId, 'person_avatar');
   }
@@ -2380,24 +2243,7 @@ async function personUpdate(event) {
     personProfile.assertState(Object.assign({}, person, changes));
     if (changes.gender !== undefined) assertGenderChangeAllowed(person.gender, changes.gender);
     if (changesAffectPersonDates(changes)) assertPersonDates(Object.assign({}, person, changes));
-    const access = await requireMembership(person.familyId, ['admin', 'member'], transaction, openid);
-    if (access.membership.role === 'member') {
-      const result = await transaction.collection('change_requests').add({
-        data: {
-          familyId: person.familyId,
-          type: 'update_person',
-          title: '修改成员“' + person.name + '”的资料',
-          payload: { personId: person._id, changes: changes },
-          status: 'pending',
-          createdBy: userId(openid),
-          requesterName: access.membership.displayName || '家人',
-          createdAt: db.serverDate(),
-          updatedAt: db.serverDate()
-        }
-      });
-      await recordNotificationEvent(transaction, 'review', event, openid, person.familyId, result._id);
-      return { pending: true, requestId: result._id, person: publicPerson(person, true) };
-    }
+    const access = await requireMembership(person.familyId, ['admin'], transaction, openid);
     contributions.person(transaction, person, Object.assign({}, person, changes));
     await transaction.collection('persons').doc(person._id).update({ data: personUpdateData(changes) });
     await audit(transaction, {
@@ -2467,10 +2313,8 @@ async function personDelete(event) {
 async function changeList(event) {
   const openid = getOpenid();
   await requireActiveUser(openid);
-  const access = await requireMembership(event.familyId, ['admin', 'member'], db, openid);
-  const where = access.membership.role === 'admin'
-    ? { familyId: event.familyId, status: event.status || 'pending' }
-    : { familyId: event.familyId, status: event.status || 'pending', createdBy: userId(openid) };
+  await requireMembership(event.familyId, ['admin'], db, openid);
+  const where = { familyId: event.familyId, status: event.status || 'pending' };
   const page = await listPage('change_requests', where, event, ['createdAt']);
   page.items = page.items.map(publicChangeRequest);
   return page;
@@ -2640,12 +2484,11 @@ async function findInvitationByToken(token) {
 async function inviteCreate(event) {
   const openid = getOpenid();
   await requireActiveUser(openid);
-  return mutate('invite.create', event, openid, async function (transaction) {
+  const result = await mutate('invite.create', event, openid, async function (transaction) {
     const access = await requireMembership(event.familyId, ACTIVE_ROLES, transaction, openid);
     const family = await getFamily(transaction, event.familyId);
-    assert(['member', 'viewer'].includes(event.role), 'INVALID_ROLE', '邀请角色只能是共同补全或仅查看');
-    const role = event.role;
-    assert(role === 'viewer' || access.membership.role !== 'viewer', 'NO_PERMISSION', '当前身份不能邀请家人共同补全');
+    assert(['member', 'viewer'].includes(event.role), 'INVALID_ROLE', '家谱只支持查看分享');
+    const role = 'viewer';
     const viewMode = event.viewMode === 'perspective' ? 'perspective' : 'full';
     let viewPersonId = '';
     let viewPersonName = '';
@@ -2696,6 +2539,7 @@ async function inviteCreate(event) {
       maxUses: null
     };
   });
+  return Object.assign({}, result, { role: 'viewer' });
 }
 
 async function inviteCreatePoster(event) {
@@ -2805,7 +2649,7 @@ async function inviteList(event) {
     return {
       _id: item._id,
       familyId: item.familyId,
-      role: item.role,
+      role: 'viewer',
       purpose: item.purpose || 'direct',
       viewMode: item.viewMode,
       viewPersonId: item.viewPersonId || '',
@@ -2854,10 +2698,11 @@ async function invitePreview(event) {
   const membership = await getMembership(db, family._id, openid);
   if (membership) {
     if (invitation.purpose === 'poster') assertInvitationActive(invitation);
+    const role = domain.effectiveFamilyRole(family, membership);
     return {
       alreadyJoined: true,
-      family: publicFamily(family, membership.role),
-      role: membership.role,
+      family: publicFamily(family, role),
+      role: role,
       viewMode: invitation.viewMode,
       viewPersonId: invitation.viewPersonId || '',
       viewPersonName: invitation.viewPersonName || ''
@@ -2871,7 +2716,7 @@ async function invitePreview(event) {
     family: { _id: family._id, name: family.name, description: family.description || '' },
     personCount: family.personCount || 0,
     inviterName: invitation.createdByName || '家人',
-    role: invitation.role,
+    role: 'viewer',
     viewMode: invitation.viewMode,
     viewPersonId: invitation.viewPersonId || '',
     viewPersonName: invitation.viewPersonName || ''
@@ -2882,7 +2727,7 @@ async function inviteAccept(event) {
   const openid = getOpenid();
   const user = await requireActiveUser(openid);
   const invitationSnapshot = await findInvitationByToken(event.token);
-  return mutate('invite.accept', event, openid, async function (transaction) {
+  const accepted = await mutate('invite.accept', event, openid, async function (transaction) {
     const invitation = await mustGet(transaction, 'invitations', invitationSnapshot._id, 'INVITE_INVALID', '邀请不存在或已经失效');
     assert(invitation.tokenHash === invitationSnapshot.tokenHash, 'INVITE_INVALID', '邀请不存在或已经失效');
     const family = await getFamily(transaction, invitation.familyId);
@@ -2890,18 +2735,17 @@ async function inviteAccept(event) {
     const existing = await maybeGet(transaction, 'family_memberships', id);
     if (existing && existing.status === 'active') {
       if (invitation.purpose === 'poster') assertInvitationActive(invitation);
+      const role = domain.effectiveFamilyRole(family, existing);
       return {
-        family: publicFamily(family, existing.role),
-        role: existing.role,
+        family: publicFamily(family, role),
+        role: role,
         viewMode: invitation.viewMode,
         viewPersonId: invitation.viewPersonId || '',
         alreadyJoined: true
       };
     }
     assertInvitationActive(invitation);
-    const role = invitation.purpose === 'poster'
-      ? 'viewer'
-      : existing && ['admin', 'member'].includes(existing.role) ? existing.role : invitation.role;
+    const role = 'viewer';
     await transaction.collection('family_memberships').doc(id).set({
       data: {
         familyId: family._id,
@@ -2944,6 +2788,10 @@ async function inviteAccept(event) {
       alreadyJoined: false
     };
   });
+  // An older idempotent response may predate a downgrade or transfer.
+  const access = await requireMembership(invitationSnapshot.familyId, ACTIVE_ROLES, db, openid);
+  const role = access.membership.role;
+  return Object.assign({}, accepted, { family: publicFamily(access.family, role), role: role });
 }
 
 async function shareRecord(event) {
@@ -3085,7 +2933,7 @@ async function mediaPrepare(event) {
     ? String(event.extension).toLowerCase()
     : 'jpg';
   const kind = ['user_avatar', 'person_avatar'].includes(event.kind) ? event.kind : 'person_avatar';
-  if (event.familyId) await requireMembership(event.familyId, ['admin', 'member'], db, openid);
+  if (event.familyId) await requireMembership(event.familyId, ['admin'], db, openid);
   return mutate('media.prepare', event, openid, async function (transaction) {
     const assetId = 'ma_' + randomToken(24);
     const cloudPath = ['staging', user._id, assetId + '.' + extension].join('/');
@@ -3954,7 +3802,8 @@ async function familyBackupCreate(event) {
   })[0];
   assert(!latest || Date.now() - new Date(latest.completedAt).getTime() >= 7 * 24 * 60 * 60 * 1000, 'BACKUP_COOLDOWN', '完整备份每 7 天可生成一次');
   const task = await mutate('family.backup.create', event, openid, async function (transaction) {
-    const lockedFamily = await mustGet(transaction, 'families', access.family._id, 'FAMILY_NOT_FOUND', '家谱不存在或已删除');
+    const lockedAccess = await requireMembership(access.family._id, ['admin'], transaction, openid);
+    const lockedFamily = lockedAccess.family;
     assert(!lockedFamily.backupTaskId, 'BACKUP_IN_PROGRESS', '这份家谱已有备份正在生成');
     assert(!lockedFamily.lastBackupCompletedAt || Date.now() - new Date(lockedFamily.lastBackupCompletedAt).getTime() >= 7 * 24 * 60 * 60 * 1000, 'BACKUP_COOLDOWN', '完整备份每 7 天可生成一次');
     const taskId = 'fexp_' + randomToken(18);

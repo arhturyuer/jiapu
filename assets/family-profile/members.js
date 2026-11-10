@@ -4,7 +4,7 @@ const launchAd = require('../../utils/launch-ad');
 const app = getApp();
 const api = require('../../utils/api');
 const format = require('../../utils/format');
-const shareInvite = require('../../utils/share-invite');
+const familyForward = require('../../utils/family-forward');
 const shareCard = require('../../utils/share-card');
 const adAccess = require('../../utils/ad-access');
 const membershipDisplay = require('../../utils/membership-display');
@@ -46,13 +46,8 @@ Page(launchAd.wrap({
     isAdmin: false,
     stats: { personCount: 0, relationCount: 0, collaboratorCount: 0, completion: 0, pendingCount: 0 },
     pendingChanges: [],
-    onboarding: { isCreator: false, sharedAt: null },
     showFamilySheet: false,
-    showShareSheet: false,
-    shareRole: 'member',
-    shareReady: false,
-    shareCreating: false,
-    shareCard: null,
+    familyForward: null,
     showNotificationPrompt: false,
     notificationTemplates: null,
     systemShareCard: shareCard.create({ kind: 'discovery' }),
@@ -71,7 +66,7 @@ Page(launchAd.wrap({
     return this.loadDashboard({ refreshDashboard: true });
   },
   onHide: function () { contributionEntry.cancel(this); this._loadRequestId = (this._loadRequestId || 0) + 1; this._adPageHidden = true; adAccess.hide(this, false); },
-  onUnload: function () { contributionEntry.cancel(this); this._loadRequestId = (this._loadRequestId || 0) + 1; this._adPageHidden = true; adAccess.hide(this, false); },
+  onUnload: function () { this._unloaded = true; contributionEntry.cancel(this); this._loadRequestId = (this._loadRequestId || 0) + 1; this._adPageHidden = true; adAccess.hide(this, false); },
 
   loadNotificationTemplates: function () {
     const self = this;
@@ -112,7 +107,10 @@ Page(launchAd.wrap({
     const currentFamilyId = currentFamily && currentFamily._id;
     const sameFamily = displayedFamilyId === currentFamilyId;
     if (!config.force && !config.refreshDashboard && hasContent && sameFamily && app.isCacheFresh('familyPages', true) && (!currentFamily || app.isCacheFresh('dashboard', currentFamily._id))) {
-      if (currentFamily) contributionEntry.load(this, currentFamily._id);
+      if (currentFamily) {
+        contributionEntry.load(this, currentFamily._id);
+        this.prepareForward();
+      }
       return adAccess.refresh(this, app, 'family', currentFamily);
     }
     if (!hasContent) this.setData({ loading: true });
@@ -136,7 +134,6 @@ Page(launchAd.wrap({
           isAdmin: false,
           stats: { personCount: 0, relationCount: 0, collaboratorCount: 0, completion: 0, pendingCount: 0 },
           pendingChanges: [],
-          onboarding: { isCreator: false, sharedAt: null },
           showFamilySheet: false,
           membershipActive: false,
           membershipTierText: '免费版',
@@ -158,7 +155,6 @@ Page(launchAd.wrap({
         currentRole: data.family.currentRole,
         isAdmin: data.family.currentRole === 'admin',
         stats: data.stats,
-        onboarding: data.onboarding || { isCreator: false, sharedAt: null },
         pendingChanges: data.pendingChanges || [],
         membershipActive: membershipPresentation.active,
         membershipTierText: membershipPresentation.tierText,
@@ -169,6 +165,7 @@ Page(launchAd.wrap({
         self.setData({ systemShareCard: card });
       });
       app.setCurrentFamily(data.family);
+      self.prepareForward();
       if (app.seedFamilyStatus) app.seedFamilyStatus(data.family._id, data);
       else if (app.setPendingBadgeCount) app.setPendingBadgeCount(data.family._id, data.family.currentRole === 'viewer' ? 0 : data.stats.pendingCount);
       self._hasLoaded = true;
@@ -191,8 +188,8 @@ Page(launchAd.wrap({
 
   explainInvitation: function () {
     wx.showModal({
-      title: '接受家人邀请',
-      content: '请从家人发给你的家谱邀请卡进入。这样我们才能确认你要加入的家谱和权限。',
+      title: '查看家人分享',
+      content: '请打开家人发给你的家谱分享卡片。',
       showCancel: false,
       confirmText: '知道了'
     });
@@ -283,118 +280,13 @@ Page(launchAd.wrap({
     });
   },
 
-  openShareSheet: function () {
-    this._inviteShareStarted = false;
-    this.setData({
-      showShareSheet: true,
-      shareRole: this.data.currentRole === 'viewer' ? 'viewer' : 'member',
-      shareReady: false,
-      shareCard: null,
-      shareCreating: false
-    }, this.prepareShare);
-  },
-
-  closeShareSheet: function () {
-    const requestReminder = this._inviteShareStarted;
-    this._inviteShareStarted = false;
-    this._sharePreparationSequence = (this._sharePreparationSequence || 0) + 1;
-    this.setData({ showShareSheet: false, shareReady: false, shareCard: null });
-    if (requestReminder) this.requestNotifications({ silent: true });
-  },
-
-  chooseShareRole: function (event) {
-    const role = event.currentTarget.dataset.role;
-    if (!['member', 'viewer'].includes(role) || role === this.data.shareRole || (role === 'member' && this.data.currentRole === 'viewer')) return;
-    this.setData({ shareRole: role, shareReady: false, shareCard: null }, this.prepareShare);
-  },
-
-  prepareShare: function () {
-    const self = this;
-    const family = this.data.currentFamily;
-    if (!family) return;
-    const shareContext = {
-      ownerId: (app.globalData.user || {})._id || '',
-      familyId: family._id,
-      role: this.data.shareRole,
-      viewMode: 'full',
-      viewPersonId: '',
-      fingerprint: shareCard.fingerprint({
-        kind: 'family_full', familyName: family.name,
-        personCount: this.data.stats.personCount || family.personCount,
-        role: this.data.shareRole,
-        inviterName: ((app.globalData.user || {}).nickName || '一位家人')
-      })
-    };
-    const cachedCard = shareInvite.get(shareContext);
-    const sequence = (this._sharePreparationSequence || 0) + 1;
-    this._sharePreparationSequence = sequence;
-    if (cachedCard) {
-      this.setData({ shareReady: true, shareCreating: false, shareCard: cachedCard });
-      return;
-    }
-    this.setData({ shareCreating: true });
-    api.call('invite.create', {
-      familyId: family._id,
-      role: this.data.shareRole,
-      viewMode: 'full'
-    }).then(function (data) {
-      app.invalidateInvites(family._id);
-      if (sequence !== self._sharePreparationSequence || !self.data.showShareSheet) return;
-      return shareCard.createAndRender(self, 'members-share-card', {
-        kind: 'family_full', familyName: data.familyName,
-        personCount: self.data.stats.personCount || family.personCount,
-        inviterName: ((app.globalData.user || {}).nickName || '一位家人'),
-        role: data.role,
-        path: '/pages/invite/index?token=' + data.token
-      }).then(function (card) {
-        if (sequence !== self._sharePreparationSequence || !self.data.showShareSheet) return;
-        card.invitationId = data.invitationId;
-        shareInvite.set(shareContext, card, data.expiresAt);
-        api.call('share.record', { stage: 'prepared', invitationId: data.invitationId }).catch(function () {});
-        app.invalidateCache({ dashboard: family._id });
-        self.setData({ shareReady: true, shareCreating: false, shareCard: card });
-      });
-    }).catch(function (error) {
-      if (sequence !== self._sharePreparationSequence || !self.data.showShareSheet) return;
-      self.setData({ shareCreating: false });
-      wx.showToast({ title: api.userMessage(error, '微信邀请准备失败，请重试'), icon: 'none' });
-    });
+  prepareForward: function () {
+    return familyForward.prepare(this, app, 'members-forward-card');
   },
 
   onShareAppMessage: function (event) {
-    const self = this;
-    if (event && event.from === 'button' && event.target && event.target.dataset && event.target.dataset.shareKind === 'review-reminder' &&
-      this.data.currentRole === 'member' && this.data.pendingChanges.length && this.data.currentFamily) {
-      const family = this.data.currentFamily;
-      return {
-        title: family.name + '有待审核的家谱修改，请管理员处理',
-        path: '/pages/change-list/index?familyId=' + encodeURIComponent(family._id) + '&review=1'
-      };
-    }
-    if (event && event.from === 'button' && this.data.shareCard) {
-      const card = this.data.shareCard;
-      const familyId = this.data.currentFamily && this.data.currentFamily._id;
-      this._inviteShareStarted = true;
-      return {
-        title: card.title,
-        path: card.path,
-        imageUrl: card.imageUrl,
-        success: function () {
-          api.call('share.record', { stage: 'sent', invitationId: card.invitationId }).catch(function () {});
-          if (self.data.currentRole !== 'admin') return;
-          api.call('family.markOnboardingShared', {
-            familyId: familyId,
-            invitationId: card.invitationId
-          }).then(function () {
-            const updatedFamily = Object.assign({}, self.data.currentFamily, { sharedAt: new Date().toISOString() });
-            app.invalidateFamilyData(self.data.currentFamily._id);
-            app.setCurrentFamily(updatedFamily);
-            self.setData({ currentFamily: updatedFamily });
-            self.loadDashboard({ force: true });
-          }).catch(function () {});
-        }
-      };
-    }
+    const share = familyForward.forward(this, app, event);
+    if (share || (event && event.from === 'button')) return share || undefined;
     const discovery = this.data.systemShareCard || shareCard.create({ kind: 'discovery' });
     api.call('share.record', { stage: 'prepared', kind: 'discovery' }).catch(function () {});
     return {
@@ -403,10 +295,6 @@ Page(launchAd.wrap({
       imageUrl: discovery.imageUrl,
       success: function () { api.call('share.record', { stage: 'sent', kind: 'discovery' }).catch(function () {}); }
     };
-  },
-
-  continueOnboardingAdd: function () {
-    this.openGraph();
   },
 
   stopEvent: function () {}

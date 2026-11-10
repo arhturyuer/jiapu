@@ -388,7 +388,7 @@ test('服务端强制图片邀请为长期仅查看，普通邀请也不设期�
   assert.match(source, /role: 'viewer',[\s\S]*purpose: 'poster'[\s\S]*maxUses: null,[\s\S]*expiresAt: null/);
   assert.match(source, /async function inviteGetMiniCode/);
   assert.match(source, /wxacode\.getUnlimited\([\s\S]*isHyaline: true/);
-  assert.match(source, /invitation\.purpose === 'poster'[\s\S]*\? 'viewer'/);
+  assert.match(source, /async function inviteAccept[\s\S]*const role = 'viewer'/);
   assert.match(source, /purpose: 'direct'/);
   assert.match(source, /purpose: 'direct',[\s\S]*maxUses: null,[\s\S]*expiresAt: null/);
   assert.ok(config.permissions.openapi.includes('wxacode.getUnlimited'));

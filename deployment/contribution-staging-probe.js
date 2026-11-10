@@ -63,10 +63,15 @@ async function run() {
   check((await call('contribution.list')).items.length === 1, 'PROBE_NO_CHANGE');
   outcomes.push('field_diff_lunar_and_no_change');
   await db.collection('family_memberships').doc(membershipId).update({ data: { role: 'member' } });
-  const pending = await call('person.update', { personId: pid('self'), data: { birthPlace: '虚构籍贯' } });
+  await call('person.update', { personId: pid('self'), data: { birthPlace: '虚构籍贯' } }, 'NO_PERMISSION');
+  const requestId = prefix + '_legacy_request';
+  await db.collection('change_requests').doc(requestId).set({ data: {
+    familyId, status: 'pending', type: 'update_person', createdBy: actorId, requesterName: '虚构编写者',
+    payload: { personId: pid('self'), changes: { birthPlace: '虚构籍贯' } }
+  } });
   check((await call('contribution.list')).items.length === 1, 'PROBE_PENDING');
   await db.collection('family_memberships').doc(membershipId).update({ data: { role: 'admin', displayName: '虚构审核者' } });
-  await call('change.review', { changeRequestId: pending.requestId, decision: 'approve' });
+  await call('change.review', { changeRequestId: requestId, decision: 'approve' });
   data = await call('contribution.list');
   check(data.items.some(item => item.authorName === '虚构编写者' && item.reviewerName === '虚构审核者' && item.changes.some(c => c.after === '虚构籍贯')), 'PROBE_AUTHOR_REVIEWER');
   outcomes.push('approved_author_and_reviewer');

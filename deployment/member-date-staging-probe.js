@@ -178,10 +178,18 @@ exports.main = async function (event) {
       await scenario('member-review-approval', ['birthDateInfo', 'deathDateInfo'], async function () {
         const membership = db.collection('family_memberships').doc(context.membershipId(f.familyId, f.actor));
         await membership.update({ data: { role: 'member' } });
-        const pending = await update('member-submit', { birthDateInfo: birth[0], deathDateInfo: death[1] });
-        check(pending.pending === true && (await stored()).birthDateInfo === null, 'PROBE_MEMBER_WROTE_DIRECTLY');
+        const changes = { birthDateInfo: birth[0], deathDateInfo: death[1] };
+        let code = '';
+        try { await update('member-submit', changes); } catch (error) { code = error.code; }
+        check(code === 'NO_PERMISSION' && (await stored()).birthDateInfo === null, 'PROBE_MEMBER_WROTE_DIRECTLY');
+        const requestId = f.prefix + '_legacy_request';
+        context.normalizePersonDateFields(changes, changes);
+        await db.collection('change_requests').doc(requestId).set({ data: {
+          familyId: f.familyId, status: 'pending', type: 'update_person',
+          payload: { personId: f.personId, changes }
+        } });
         await membership.update({ data: { role: 'admin' } });
-        await context.changeReview({ decision: 'approve', changeRequestId: pending.requestId, requestId: f.prefix + '_approve' });
+        await context.changeReview({ decision: 'approve', changeRequestId: requestId, requestId: f.prefix + '_approve' });
         const value = await stored();
         check(JSON.stringify(value.birthDateInfo) === JSON.stringify(birth[0]) && JSON.stringify(value.deathDateInfo) === JSON.stringify(death[1]), 'PROBE_APPROVAL_MISMATCH');
       });

@@ -6,11 +6,10 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..');
 function read(file) { return fs.readFileSync(path.join(root, file), 'utf8'); }
 
-test('子女排行接口纳入事务、图谱版本和成员审核流', function () {
+test('子女排行接口纳入事务、图谱版本和历史申请审核流', function () {
   const api = read('cloudfunctions/youpuUserApi/index.js');
   assert.match(api, /'relation\.reorderChildren': relationReorderChildren/);
   assert.match(api, /MUTATION_TYPES[\s\S]*'relation\.reorderChildren'/);
-  assert.match(api, /type: 'reorder_children'/);
   assert.match(api, /request\.type === 'reorder_children'/);
   assert.match(api, /childOrderUpdatedAt: db\.serverDate\(\)/);
   assert.match(api, /relationRevision: _\.inc\(1\)/);

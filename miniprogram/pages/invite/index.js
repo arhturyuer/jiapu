@@ -21,7 +21,7 @@ Page(launchAd.wrap({
     try { token = decodeURIComponent(token); } catch (error) { token = ''; }
     this.setData({ token: token });
     if (!token) {
-      this.setData({ loading: false, invalid: true, errorMessage: '邀请链接不完整' });
+      this.setData({ loading: false, invalid: true, errorMessage: '家谱分享链接不完整' });
       return;
     }
     this.loadPreview();
@@ -37,15 +37,15 @@ Page(launchAd.wrap({
       self.setData({
         loading: false,
         preview: data,
-        roleText: data.role === 'member' ? '共同维护' : '仅查看',
+        roleText: '仅查看',
         viewText: data.viewMode === 'perspective'
           ? '从“' + data.viewPersonName + '”的视角查看'
           : '',
-        actionText: data.role === 'member' ? '加入家谱' : '加入并查看',
+        actionText: '查看家谱',
         isPerspective: data.viewMode === 'perspective'
       });
     }).catch(function (error) {
-      self.setData({ loading: false, invalid: true, errorMessage: api.userMessage(error, '邀请已经失效') });
+      self.setData({ loading: false, invalid: true, errorMessage: api.userMessage(error, '家谱分享已失效') });
     });
   },
 
@@ -67,10 +67,9 @@ Page(launchAd.wrap({
     app.ensureLogin().then(function () {
       return api.call('invite.accept', { token: self.data.token });
     }).then(function (data) {
-      wx.showToast({ title: (data.alreadyJoined ? '已进入' : '已加入') + data.family.name, icon: 'success' });
-      setTimeout(function () { self.enterFamily(data); }, 600);
+      self.enterFamily(data);
     }).catch(function (error) {
-      wx.showToast({ title: api.userMessage(error, '加入失败'), icon: 'none' });
+      wx.showToast({ title: api.userMessage(error, '暂时无法查看家谱'), icon: 'none' });
     }).then(function () {
       self.setData({ accepting: false });
     });

@@ -1,4 +1,5 @@
 const { AsyncLocalStorage } = require('node:async_hooks');
+const { effectiveFamilyRole } = require('./domain');
 
 // This namespace exists only in an explicitly enabled, independent staging
 // deployment. Production keeps the original deterministic user IDs.
@@ -84,7 +85,7 @@ function createService(options) {
         if (!membership || membership.userId !== oldId || membership.status !== 'active') continue;
         if (membership.role === 'admin') {
           const family = await read(transaction, 'families', membership.familyId);
-          if (family) {
+          if (family && effectiveFamilyRole(family, membership) === 'admin') {
             const soleAdmin = Number(family.adminCount || 1) <= 1;
             const data = { adminCount: Math.max(0, Number(family.adminCount || 1) - 1), updatedAt: db.serverDate() };
             if (family.status === 'active' && soleAdmin) {

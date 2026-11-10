@@ -89,8 +89,8 @@ Page(launchAd.wrap({
         collaborators: (data.collaborators || []).map(function (item) {
           return Object.assign({}, item, {
             initial: (item.displayName || '家').slice(0, 1),
-            roleText: item.role === 'viewer' ? '仅查看' : format.roleText(item.role),
-            roleDescription: item.role === 'admin' ? '可管理资料、审核申请和家人权限' : item.role === 'member' ? '可提交新增或修改申请，管理员审核后生效' : '可浏览家谱，不能修改资料'
+            roleText: item.role === 'admin' ? '家谱管理者' : '仅查看',
+            roleDescription: item.role === 'admin' ? '可管理资料、处理历史申请和撤销转发' : '可浏览和转发家谱'
           });
         }),
         invitations: decorateInvitations(data.invitations),
@@ -109,17 +109,6 @@ Page(launchAd.wrap({
 
   openFamilyProfile: function () { wx.navigateTo({ url: '/pages/family-profile/index?familyId=' + encodeURIComponent(this.data.familyId) }); },
 
-  managePermissions: function (event) {
-    if (!this.data.isAdmin) return;
-    const target = this.data.collaborators.find(item => item._id === event.currentTarget.dataset.id);
-    if (!target) return;
-    const actions = target.role === 'admin' ? ['调整角色'] : ['调整角色', '增设为管理员', '转让我的管理员身份'];
-    return wx.showActionSheet({ itemList: actions }).then(result => {
-      const handlers = ['changeRole', 'transferAdmin', 'transferOwnership'];
-      return this[handlers[result.tapIndex]](event);
-    }).catch(error => { if (!(error.errMsg || '').includes('cancel')) wx.showToast({ title: api.userMessage(error, '操作失败'), icon: 'none' }); });
-  },
-
   copyFamily: function () {
     wx.navigateTo({ url: '/pages/family-copy/index?familyId=' + encodeURIComponent(this.data.familyId) });
   },
@@ -132,62 +121,15 @@ Page(launchAd.wrap({
     });
   },
 
-  changeRole: function (event) {
-    const self = this;
-    const membershipId = event.currentTarget.dataset.id;
-    const target = this.data.collaborators.find(function (item) { return item._id === membershipId; });
-    if (!target || !this.data.isAdmin) return;
-    wx.showActionSheet({ itemList: ['设为共同补全成员', '设为仅查看访客', '设为管理员'] }).then(function (result) {
-      const roles = ['member', 'viewer', 'admin'];
-      return api.call('membership.updateRole', {
-        familyId: self.data.familyId,
-        membershipId: membershipId,
-        role: roles[result.tapIndex]
-      });
-    }).then(function () {
-      app.invalidateFamilyData(self.data.familyId);
-      wx.showToast({ title: '角色已更新', icon: 'success' });
-      self.loadPage();
-    }).catch(function (error) {
-      if (error && error.errMsg && error.errMsg.includes('cancel')) return;
-      wx.showToast({ title: api.userMessage(error, '角色更新失败'), icon: 'none' });
-    });
-  },
-
-  transferAdmin: function (event) {
-    const self = this;
-    const membershipId = event.currentTarget.dataset.id;
-    const target = this.data.collaborators.find(function (item) { return item._id === membershipId; });
-    if (!target || target.role === 'admin') return;
-    wx.showModal({
-      title: '设为管理员？',
-      content: target.displayName + ' 将可以审核修改、管理邀请和家庭成员。你仍保留管理员身份。',
-      confirmText: '确认设置'
-    }).then(function (result) {
-      if (!result.confirm) return null;
-      return api.call('membership.transferAdmin', {
-        familyId: self.data.familyId,
-        membershipId: membershipId,
-        keepAdmin: true
-      });
-    }).then(function (data) {
-      if (!data) return;
-      app.invalidateFamilyData(self.data.familyId);
-      wx.showToast({ title: '管理员已添加', icon: 'success' });
-      self.loadPage();
-    }).catch(function (error) {
-      wx.showToast({ title: api.userMessage(error, '设置失败'), icon: 'none' });
-    });
-  },
-
   transferOwnership: function (event) {
     const self = this;
     const membershipId = event.currentTarget.dataset.id;
     const target = this.data.collaborators.find(function (item) { return item._id === membershipId; });
-    if (!target || target.role === 'admin') return;
+    if (!this.data.isAdmin || !target || target.role === 'admin' || this._transferring) return;
+    this._transferring = true;
     wx.showModal({
-      title: '转让管理员身份？',
-      content: target.displayName + ' 将成为管理员，你将变为普通家庭成员。',
+      title: '转让管理权？',
+      content: target.displayName + ' 将成为唯一管理者，你将变为只读。',
       confirmText: '确认转让',
       confirmColor: '#B56B2B'
     }).then(function (result) {
@@ -200,11 +142,12 @@ Page(launchAd.wrap({
     }).then(function (data) {
       if (!data) return;
       app.invalidateFamilyData(self.data.familyId);
+      self.setData({ isAdmin: false, currentRole: 'viewer' });
       wx.showToast({ title: '管理权已转让', icon: 'success' });
       self.loadPage();
     }).catch(function (error) {
       wx.showToast({ title: api.userMessage(error, '转让失败'), icon: 'none' });
-    });
+    }).finally(function () { self._transferring = false; });
   },
 
   toggleInvites: function () {

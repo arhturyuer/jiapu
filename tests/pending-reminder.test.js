@@ -133,21 +133,11 @@ test('切换家谱后旧响应不能覆盖新角标，退出清除角标', async
   } finally { setup.restore(); }
 });
 
-test('我的申请分享独立于家谱邀请与普通发现分享', function () {
-  const app = { getCurrentFamily: function () { return null; } };
-  const page = loadPage('../miniprogram/pages/members/index', app);
-  page.data.currentFamily = { _id: 'family 1', name: '测试家谱' };
-  page.data.currentRole = 'member';
-  page.data.pendingChanges = [{ _id: 'request-1' }];
-  const reminder = page.onShareAppMessage({ from: 'button', target: { dataset: { shareKind: 'review-reminder' } } });
-  assert.equal(reminder.path, '/pages/change-list/index?familyId=family%201&review=1');
-  assert.match(reminder.title, /请管理员处理/);
-  assert.equal(reminder.imageUrl, undefined);
-  page.data.currentRole = 'admin';
-  const fallback = page.onShareAppMessage({ from: 'button', target: { dataset: { shareKind: 'review-reminder' } } });
-  assert.notEqual(fallback.path, reminder.path);
+test('家庭页只向管理者展示待处理历史申请入口', function () {
   const template = fs.readFileSync(path.join(root, 'miniprogram/pages/members/index.wxml'), 'utf8');
-  assert.match(template, /currentRole === 'member'[^>]*open-type="share" data-share-kind="review-reminder"/);
+  assert.match(template, /isAdmin && stats.pendingCount/);
+  assert.match(template, /isAdmin && pendingChanges.length/);
+  assert.doesNotMatch(template, /我的申请|review-reminder/);
 });
 
 test('提醒链接只让管理员进入待处理列表', async function () {

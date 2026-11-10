@@ -83,17 +83,25 @@ async function run() {
   check((await rows('persons', { familyId })).length === 2, 'PROBE_CREATE_REJECTED_ATOMIC');
   outcomes.push('created_fields_survive_old_client_update_invalid_and_moderated_create_atomic');
   await db.collection('family_memberships').doc(membershipId).update({ data: { role: 'member' } });
-  const pending = await create({ ...person, name: '虚构成员申请人物', gender: 'female' });
-  check(pending.pending && (await rows('persons', { familyId })).length === 2, 'PROBE_CREATE_PENDING_NOT_EFFECTIVE');
+  const submitted = { ...person, name: '虚构成员申请人物', gender: 'female' };
+  await create(submitted, 'NO_PERMISSION');
+  check((await rows('persons', { familyId })).length === 2, 'PROBE_CREATE_PENDING_NOT_EFFECTIVE');
+  async function legacyRequest(id, person) {
+    await db.collection('change_requests').doc(id).set({ data: {
+      familyId, type: 'create_related', status: 'pending',
+      payload: { anchorPersonId: anchorId, relationType: person.gender === 'female' ? 'daughter' : 'son', person }
+    } });
+  }
+  const pendingId = prefix + '_legacy_create';
+  await legacyRequest(pendingId, submitted);
   await db.collection('family_memberships').doc(membershipId).update({ data: { role: 'admin' } });
-  await call('change.review', { changeRequestId: pending.requestId, decision: 'approve' });
+  await call('change.review', { changeRequestId: pendingId, decision: 'approve' });
   const approved = (await rows('persons', { familyId })).find(p => p.name === '虚构成员申请人物'); check(approved, 'PROBE_CREATE_APPROVED');
   for (const key of Object.keys(fields)) check(JSON.stringify(approved[key]) === JSON.stringify(fields[key]), 'PROBE_APPROVED_' + key);
   outcomes.push('member_full_create_not_effective_until_review_and_all_fields_approved');
-  await db.collection('family_memberships').doc(membershipId).update({ data: { role: 'member' } });
-  const rejected = await create({ ...person, name: '虚构被拒人物' });
-  await db.collection('family_memberships').doc(membershipId).update({ data: { role: 'admin' } });
-  await call('change.review', { changeRequestId: rejected.requestId, decision: 'reject' });
+  const rejectedId = prefix + '_legacy_reject';
+  await legacyRequest(rejectedId, { ...person, name: '虚构被拒人物' });
+  await call('change.review', { changeRequestId: rejectedId, decision: 'reject' });
   check(!(await rows('persons', { familyId })).some(p => p.name === '虚构被拒人物'), 'PROBE_CREATE_REJECTED_REVIEW');
   await db.collection('family_memberships').doc(membershipId).update({ data: { role: 'viewer' } });
   await create({ ...person, name: '虚构只读拒绝' }, 'NO_PERMISSION');

@@ -63,25 +63,21 @@ test('无变化保存不新增贡献；同幂等键仅一条，审计失败回�
 });
 
 test('审核通过归提交人，记录事务生效前值并附审核人；待审核与拒绝不计入', async () => {
-  const h = fixture('member');
-  const pending = await ok(h, 'person.update', { personId: 'p1', data: { bio: '申请内容' } });
-  assert.equal((await ok(h, 'contribution.list')).items.length, 0);
-  h.changeRole('admin');
+  const h = fixture();
+  const request = { familyId: 'family', type: 'update_person', status: 'pending', createdBy: 'requester', requesterName: '小雨' };
   h.db.put('users', 'requester', { status: 'active' });
-  const request = h.db.get('change_requests', pending.requestId);
-  h.db.put('change_requests', pending.requestId, { ...request, createdBy: 'requester', requesterName: '小雨' });
+  h.db.put('change_requests', 'old-request', { ...request, payload: { personId: 'p1', changes: { bio: '申请内容' } } });
+  assert.equal((await ok(h, 'contribution.list')).items.length, 0);
   await ok(h, 'person.update', { personId: 'p1', data: { bio: '管理员先补充' } });
-  await ok(h, 'change.review', { changeRequestId: pending.requestId, decision: 'approve' });
+  await ok(h, 'change.review', { changeRequestId: 'old-request', decision: 'approve' });
   const rows = (await ok(h, 'contribution.list')).items;
   const approved = rows.find(row => row.authorName === '小雨');
   assert.equal(approved.reviewerName, '小王');
   assert.equal(approved.changes[0].before, '管理员先补充');
   assert.equal(approved.changes[0].after, '申请内容');
   assert.doesNotMatch(JSON.stringify(rows), /requester|fixture-actor|authorId|reviewerId|requestId/);
-  h.changeRole('member');
-  const rejected = await ok(h, 'person.update', { personId: 'p1', data: { bio: '拒绝内容' } });
-  h.changeRole('admin');
-  await ok(h, 'change.review', { changeRequestId: rejected.requestId, decision: 'reject' });
+  h.db.put('change_requests', 'reject-request', { ...request, payload: { personId: 'p1', changes: { bio: '拒绝内容' } } });
+  await ok(h, 'change.review', { changeRequestId: 'reject-request', decision: 'reject' });
   assert.equal((await ok(h, 'contribution.list')).items.length, 2);
 });
 

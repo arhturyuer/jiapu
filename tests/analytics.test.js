@@ -391,7 +391,7 @@ test('真实成员校验契约：显式家谱上报和旧客户端成功访问�
     requireActiveUser: async () => user, maybeGet: async () => user,
     getFamily: async (scope, familyId) => { assert.equal(scope, db); assert.equal(typeof familyId, 'string'); return { _id: familyId }; },
     getMembership: async (scope, familyId, openid) => { assert.equal(scope, db); assert.equal(openid, 'actor'); return familyId === 'f1' ? { role: 'viewer' } : null; },
-    domain: { roleAllows: (role, roles) => roles.includes(role) }, analyticsTracker: { record: async (...args) => records.push(args) }
+    domain: require('../cloudfunctions/youpuUserApi/domain'), analyticsTracker: { record: async (...args) => records.push(args) }
   };
   vm.runInNewContext(membershipSource + captureSource + '; visit = analyticsTrack; business = recordBusinessActivity;', context);
   await context.visit({ kind: 'family', familyId: 'f1' });

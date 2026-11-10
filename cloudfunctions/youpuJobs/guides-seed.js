@@ -23,4 +23,25 @@ async function initialize(db) {
     await transaction.collection('system_config').doc('guide_settings').set({ data: { draft: setting, published: setting, revision: 1, updatedAt: db.serverDate() } });
   });
 }
-module.exports = { initialize, seeds };
+async function refreshFamilyForward(db) {
+  const seed = seeds.find(item => item.slug === 'invite-family');
+  const id = 'guide_' + crypto.createHash('sha256').update(seed.slug).digest('hex').slice(0, 40);
+  return db.runTransaction(async transaction => {
+    const current = await read(transaction, 'guides', id);
+    if (!current || current.status !== 'published' || current.updatedBy !== 'system_seed' ||
+        current.revision !== 1 || current.publishedTitle === seed.draft.title) return false;
+    await transaction.collection('guides').doc(id).update({ data: {
+      draft: db.command.set(seed.draft),
+      published: db.command.set(seed.draft),
+      draftTitle: seed.draft.title,
+      publishedTitle: seed.draft.title,
+      publishedSummary: seed.draft.summary,
+      revision: 2,
+      updatedAt: db.serverDate(),
+      publishedAt: db.serverDate()
+    } });
+    return true;
+  });
+}
+
+module.exports = { initialize, refreshFamilyForward, seeds };

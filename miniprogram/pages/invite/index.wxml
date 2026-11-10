@@ -1,11 +1,11 @@
 
 <view class="reading-root {{elderMode ? 'reading-elder' : ''}} {{readingLarge ? 'reading-large' : ''}}" style="{{readingStyle}}{{readingDockStyle}}">
 <view class="invite-page page-shell">
-  <view class="loading-panel" wx:if="{{loading}}"><view aria-hidden="true" class="loading-dot"></view><text>正在打开家庭邀请...</text></view>
+  <view class="loading-panel" wx:if="{{loading}}"><view aria-hidden="true" class="loading-dot"></view><text>正在打开家谱分享...</text></view>
 
   <view class="invalid-panel" wx:elif="{{invalid}}">
     <view class="invite-mark muted">谱</view>
-    <text class="invite-title">邀请无法打开</text>
+    <text class="invite-title">家谱分享无法打开</text>
     <text class="invite-description">{{errorMessage}}</text>
     <button class="secondary-button home-button" bindtap="goHome">进入有谱</button>
   </view>
@@ -13,13 +13,13 @@
   <view wx:else>
     <view class="brand-line"><view class="brand-mark">谱</view><text class="brand-name">有谱</text></view>
     <view class="invite-card surface-card">
-      <text class="eyebrow">{{preview.inviterName}} 邀请你</text>
+      <text class="eyebrow">{{preview.inviterName}} 转发给你</text>
       <text class="family-name">{{preview.family.name}}</text>
       <view class="family-stats"><text>{{preview.personCount}} 位家人</text><text class="dot">·</text><text>{{roleText}}</text></view>
       <view class="view-note" wx:if="{{isPerspective}}">{{viewText}}</view>
     </view>
     <button class="primary-button accept-button" loading="{{accepting}}" bindtap="acceptInvite">{{actionText}}</button>
-    <text class="privacy-note">仅受邀家人可访问</text>
+    <text class="privacy-note">打开后可从你的家谱列表再次查看</text>
   </view>
 </view>
 </view>

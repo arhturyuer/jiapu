@@ -89,10 +89,17 @@ async function run() {
   await db.collection('family_memberships').doc(membershipId).update({ data: { role: 'viewer' } });
   await reorder(pid('self'), [newId, pid('wife'), pid('self')], {}, 'NO_PERMISSION');
   await db.collection('family_memberships').doc(membershipId).update({ data: { role: 'member' } });
-  const pending = await reorder(pid('self'), [pid('self'), pid('wife'), newId]);
-  check(pending.pending && (await get('persons', pid('self'))).spouseDisplayOrder[0] === newId, 'PROBE_PENDING');
+  const orderedPersonIds = [pid('self'), pid('wife'), newId];
+  await reorder(pid('self'), orderedPersonIds, {}, 'NO_PERMISSION');
+  const requestId = prefix + '_legacy_order';
+  const relationRevision = (await get('families', familyId)).relationRevision;
+  await db.collection('change_requests').doc(requestId).set({ data: {
+    familyId, status: 'pending', type: 'reorder_spouses',
+    payload: { personId: pid('self'), orderedPersonIds, relationRevision }
+  } });
+  check((await get('persons', pid('self'))).spouseDisplayOrder[0] === newId, 'PROBE_PENDING');
   await db.collection('family_memberships').doc(membershipId).update({ data: { role: 'admin' } });
-  await call('change.review', { changeRequestId: pending.requestId, decision: 'approve' });
+  await call('change.review', { changeRequestId: requestId, decision: 'approve' });
   check((await get('persons', pid('self'))).spouseDisplayOrder[0] === pid('self'), 'PROBE_APPROVE');
   outcomes.push('permissions_revision_member_review');
   // A single-spouse editor now overlaps the owner's larger group: reversal conflicts.

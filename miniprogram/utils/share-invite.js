@@ -73,4 +73,4 @@ function removeInvitation(invitationId) {
   writeCache(cache);
 }
 
-module.exports = { get: get, set: set, removeInvitation: removeInvitation };
+module.exports = { cacheKey, get, set, removeInvitation };

@@ -279,6 +279,7 @@ function createWorker(options) {
         const family = { ...fields(task.profile || {}, PROFILE_FIELDS), name: task.name, description: task.description, creatorId: task.userId, status: 'active', privacy: 'private', schemaVersion: 3,
           hasSpouseDisplayOrder: people.some(p => p.spouseDisplayOrder && p.spouseDisplayOrder.length),
           personCount: people.length, relationCount: relations.length, relationRevision: relations.length, contentRevision: 0, adminCount: 1,
+          ownerUserId: task.userId, ownerRolesMigrated: true,
           createdAt: db.serverDate(), updatedAt: db.serverDate() };
         if (await read(tx, 'families', task.targetFamilyId)) fail('COPY_INVALID_GRAPH');
         await tx.collection('families').doc(task.targetFamilyId).set({ data: family });

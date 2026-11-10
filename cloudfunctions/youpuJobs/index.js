@@ -4,6 +4,8 @@ const archiver = require('archiver');
 const { PassThrough } = require('stream');
 const subscriptionNotification = require('./subscription-notification');
 const familyCopy = require('./family-copy');
+const familyOwnership = require('./family-ownership');
+const { effectiveFamilyRole } = require('./pdf/source/domain');
 const pdfExport = require('./pdf-export');
 const jobDispatcher = require('./job-dispatcher');
 const retentionCleanup = require('./retention-cleanup');
@@ -13,6 +15,7 @@ const guidesSeed = require('./guides-seed');
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
 const db = cloud.database();
+const ownershipMigration = familyOwnership.createService(db);
 const _ = db.command;
 const COLLECTIONS = [
   'users',
@@ -245,7 +248,7 @@ async function closeUserMemberships(userId) {
         });
         if (membership.role === 'admin') {
           const familyResult = await transaction.collection('families').doc(membership.familyId).get();
-          if (familyResult.data) {
+          if (familyResult.data && (typeof familyResult.data.ownerUserId !== 'string' || familyResult.data.ownerUserId === membership.userId)) {
             await transaction.collection('families').doc(membership.familyId).update({
               data: { adminCount: _.inc(-1), updatedAt: db.serverDate() }
             });
@@ -895,7 +898,9 @@ async function processNotificationEvent(eventId) {
   }
   const sourceUser = notification.notificationType === 'join' ? await maybeGet('users', source.userId) : null;
   const memberships = await listAllForExport('family_memberships', { familyId: notification.familyId, status: 'active' }, 50000);
-  const recipientIds = subscriptionNotification.recipients(notification, memberships);
+  const recipientIds = subscriptionNotification.recipients(notification, memberships.map(function (item) {
+    return Object.assign({}, item, { role: effectiveFamilyRole(family, item) });
+  }));
   let sent = 0;
   for (const recipientId of recipientIds) {
     const recipient = await maybeGet('users', recipientId);
@@ -922,7 +927,7 @@ async function processNotificationEvent(eventId) {
     if (!latestFamily || latestFamily.status !== 'active' || !latestSource ||
       (notification.notificationType === 'review' && latestSource.status !== 'pending') ||
       !latestMembership || latestMembership.status !== 'active' ||
-      (latestMembership.role !== 'admin' && !(notification.notificationType === 'join' && recipientId === notification.inviterId))) {
+      (effectiveFamilyRole(latestFamily, latestMembership) !== 'admin' && !(notification.notificationType === 'join' && recipientId === notification.inviterId))) {
       await db.collection('notifications').doc(deliveryId).update({ data: { status: 'skipped', resultCode: 'RECIPIENT_NO_LONGER_ELIGIBLE', updatedAt: db.serverDate() } });
       continue;
     }
@@ -1054,6 +1059,12 @@ exports.main = async function (event) {
     let data;
     let resolvedAction = action;
     if (action === 'system.bootstrap') data = await ensureCollections(request);
+    if (action === 'maintenance.family-ownership') {
+      const context = cloud.getWXContext() || {};
+      if (triggerName || context.OPENID || context.UNIONID || context.UID) throw new Error('管理权迁移仅允许服务端运维调用');
+      data = await ownershipMigration.run(request, process.env.TCB_ENV || process.env.SCF_NAMESPACE || context.ENV || process.env.JOB_FUNCTION_NAMESPACE);
+      if (!request.dryRun && !request.cursor) data.guideUpdated = await guidesSeed.refreshFamilyForward(db);
+    }
     if (triggerName === 'youpu-retention-maintenance') {
       resolvedAction = 'maintenance.retention';
       data = await retentionRun();

@@ -36,7 +36,7 @@
   page .mode-switch { height:50px; }
   page .mode-item { height:44px; }
   page .family-switch { min-width:0; flex:none; width:32%; max-width:320px; }
-  page .tree-top-ad, page .tree-share-reminder { max-width:560px; margin:0 auto; }
+  page .tree-top-ad { max-width:560px; margin:0 auto; }
   page .member-sheet-ad-header, page .member-sheet-ad-close, page .member-sheet-membership-link { min-height:44px; }
   page .member-sheet-ad-close { width:44px; min-width:44px; }
   page .is-large-device .member-sheet-mask { align-items:stretch; justify-content:flex-end; padding:0; }
@@ -54,12 +54,11 @@
 
 @media (min-width: 1024px) {
   page .family-page, page .profile-page { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; align-items:start; }
-  page .family-page .family-hero, page .family-page .onboarding-card, page .family-page .stats-grid,
+  page .family-page .family-hero, page .family-page .family-actions, page .family-page .family-completion, page .family-page .stats-grid,
   page .family-page .family-empty, page .profile-page .profile-card, page .profile-page .pending-card,
   page .family-page .family-upgrade, page .family-page .ad-placement, page .profile-page .ad-placement { grid-column:1 / -1; }
-  page .family-page .section-block, page .profile-page .section-block { margin-top:0; }
+  page .family-page .family-completion, page .family-page .section-block, page .profile-page .section-block { margin-top:0; }
   page .family-page .stats-grid { grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:0; }
-  page .family-page .onboarding-card { margin-top:0; }
   page .form-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; align-items:start; }
   page .form-columns .optional-card { margin-top:0; }
   page .edit-form-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }

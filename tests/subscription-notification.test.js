@@ -45,17 +45,17 @@ test('消息字段和跳转链接指向对应家谱及待处理页', function ()
   assert.equal(review.data.thing4.value, '修改资料');
 });
 
-test('业务事务记录通知事件，分享入口只在点击时请求订阅', function () {
+test('首次只读加入记录通知，历史审核通知仍核对状态', function () {
   const api = source('cloudfunctions/youpuUserApi/index.js');
   const jobs = source('cloudfunctions/youpuJobs/index.js');
-  assert.equal((api.match(/recordNotificationEvent\(transaction, 'review'/g) || []).length, 5);
+  assert.doesNotMatch(api, /recordNotificationEvent\(transaction, 'review'/);
   assert.match(api, /if \(!existing\) await recordNotificationEvent\(transaction, 'join'/);
   assert.match(api, /await sendNotificationEvent\(eventId\)/);
   assert.match(api, /cloud\.openapi\.subscribeMessage\.send\(payload\)/);
   assert.doesNotMatch(api, /dispatchJob\('task\.notification'/);
   assert.match(source('cloudfunctions/youpuUserApi/config.json'), /subscribeMessage\.send/);
   assert.match(jobs, /latestSource\.status !== 'pending'/);
-  assert.match(jobs, /latestMembership\.role !== 'admin'/);
+  assert.match(jobs, /effectiveFamilyRole\(latestFamily, latestMembership\) !== 'admin'/);
   assert.match(jobs, /subscribeMessage\.send\(payload\)/);
   assert.match(source('miniprogram/utils/subscribe-notifications.js'), /wx\.requestSubscribeMessage\(/);
 });
@@ -91,7 +91,7 @@ test('客户端按身份订阅并如实处理拒绝和接口失败', async funct
   assert.equal(failed.error.errMsg, 'quota exhausted');
 });
 
-test('家谱邀请卡返回后点遮罩关闭直接请求官方订阅，普通关闭和发现分享不请求', async function () {
+test('直接转发不触发自动订阅，提醒设置仍可主动请求', async function () {
   const clientApi = require('../miniprogram/utils/api');
   const subscriptions = require('../miniprogram/utils/subscribe-notifications');
   const originalCall = clientApi.call;
@@ -111,7 +111,7 @@ test('家谱邀请卡返回后点遮罩关闭直接请求官方订阅，普通�
   };
   subscriptions.showResult = function (result) { resultToasts.push(result); };
   clientApi.call = function () { return Promise.resolve({}); };
-  global.getApp = function () { return { globalData: { user: {} } }; };
+  global.getApp = function () { return { globalData: { user: { _id: 'owner-1' } } }; };
   try {
     for (const item of pages) {
       let definition;
@@ -120,8 +120,10 @@ test('家谱邀请卡返回后点遮罩关闭直接请求官方订阅，普通�
       require(item.file);
       const page = Object.assign({}, definition);
       page.data = Object.assign({}, definition.data, {
-        showShareSheet: true,
-        shareCard: { title: '家谱邀请', path: '/pages/invite/index?token=t', imageUrl: '/card.jpg', invitationId: 'invite-1' },
+        familyForward: {
+          accountId: 'owner-1', familyId: 'family-1', status: 'ready',
+          card: { title: '家谱转发', path: '/pages/invite/index?token=t', imageUrl: '/card.jpg', invitationId: 'invite-1' }
+        },
         currentFamily: { _id: 'family-1' },
         currentRole: item.role,
         isAdmin: item.role === 'admin',
@@ -129,26 +131,11 @@ test('家谱邀请卡返回后点遮罩关闭直接请求官方订阅，普通�
       });
       page.setData = function (patch) { Object.assign(this.data, patch); };
 
-      page.closeShareSheet();
-      assert.equal(requests.length, 0);
-      page.data.showShareSheet = true;
-      page.data.shareCard = { title: '家谱邀请', path: '/pages/invite/index?token=t', imageUrl: '/card.jpg', invitationId: 'invite-1' };
-      const card = page.onShareAppMessage({ from: 'button', target: { dataset: {} } });
+      const card = page.onShareAppMessage({ from: 'button', target: { dataset: { forwardView: 'full' } } });
       assert.equal(card.path, '/pages/invite/index?token=t');
-      assert.equal(requests.length, 0);
-      page.closeShareSheet();
-      assert.equal(requests.length, 1);
-      assert.equal(requests[0].isAdmin, item.role === 'admin');
-      assert.equal(requests[0].templates.joinTemplateId, 'join-template');
-      assert.equal(page.data.showShareSheet, false);
-      await Promise.resolve();
-      assert.equal(resultToasts.length, 0, '自动订阅即使被微信直接接受也不显示 toast');
-      page.closeShareSheet();
-      assert.equal(requests.length, 1);
       const discovery = page.onShareAppMessage({ from: 'menu' });
       assert.notEqual(discovery.path, card.path);
-      page.closeShareSheet();
-      assert.equal(requests.length, 1);
+      assert.equal(requests.length, 0);
       if (item.role === 'admin') {
         page.requestNotifications();
         await Promise.resolve();

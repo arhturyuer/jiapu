@@ -169,7 +169,7 @@ function userHelpers() {
     where: () => ({ count: async () => { reads += 1; return { total: 1 }; } }) }) };
   const context = { db, requestContext, analytics: require('../cloudfunctions/youpuUserApi/analytics'), getOpenid: () => 'actor', userId: () => 'u1', membershipId: () => 'm1',
     ACTIVE_ROLES: ['admin', 'member', 'viewer'], cleanText: value => value || '', publicAccount: value => value,
-    domain: { roleAllows: (role, roles) => roles.includes(role) }, analyticsTracker: { record: async () => {} },
+    domain: require('../cloudfunctions/youpuUserApi/domain'), analyticsTracker: { record: async () => {} },
     assert: (condition, code) => { if (!condition) throw Object.assign(new Error(code), { code }); },
     BusinessError: class extends Error { constructor(code, message) { super(message); this.code = code; } } };
   vm.runInNewContext(['maybeGet', 'mustGet', 'ensureUser', 'requireActiveUser', 'getFamily', 'getMembership', 'requireMembership',

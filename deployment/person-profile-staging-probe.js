@@ -89,10 +89,15 @@ async function run() {
   await call('person.update', { personId, data: { sourceNote: '前'.repeat(490) + '尾部拒绝' } }, 'CONTENT_NOT_ALLOWED');
   await call('person.update', { personId, data: { aliases: ['重复', '重复'] } }, 'INVALID_PERSON_PROFILE');
   await db.collection('family_memberships').doc(membershipId).update({ data: { role: 'member' } });
-  const pending = await call('person.update', { personId, data: { courtesyName: '审核通过值', sourceDescription: '虚构待审核来源' } });
-  check(pending.pending && (await call('person.get', { personId })).person.courtesyName === fields.courtesyName && !(await call('person.get', { personId })).person.sourceDescription, 'PROBE_PERSON_PENDING');
+  const changes = { courtesyName: '审核通过值', sourceDescription: '虚构待审核来源' };
+  await call('person.update', { personId, data: changes }, 'NO_PERMISSION');
+  const requestId = prefix + '_legacy_request';
+  await db.collection('change_requests').doc(requestId).set({ data: {
+    familyId, status: 'pending', type: 'update_person', payload: { personId, changes }
+  } });
+  check((await call('person.get', { personId })).person.courtesyName === fields.courtesyName && !(await call('person.get', { personId })).person.sourceDescription, 'PROBE_PERSON_PENDING');
   await db.collection('family_memberships').doc(membershipId).update({ data: { role: 'admin' } });
-  await call('change.review', { changeRequestId: pending.requestId, decision: 'approve' });
+  await call('change.review', { changeRequestId: requestId, decision: 'approve' });
   check((await call('person.get', { personId })).person.courtesyName === '审核通过值' && (await call('person.get', { personId })).person.sourceDescription === '虚构待审核来源', 'PROBE_PERSON_APPROVED');
   await call('person.update', { personId, data: fields });
   await db.collection('family_memberships').doc(membershipId).update({ data: { role: 'viewer' } });

@@ -38,14 +38,15 @@ function topAdFixture(t) {
   return { app: app, page: page, calls: calls, visits: visits };
 }
 
-test('家谱顶部邀请引导优先，不请求广告；关闭引导后加载并进入当前家庭会员', async function (t) {
-  const { page, calls, visits } = topAdFixture(t);
-  page.data.showShareReminder = true;
+test('未分享的免费家谱直接加载顶部广告并进入当前家庭会员', async function (t) {
+  const { app, page, calls, visits } = topAdFixture(t);
+  const family = Object.assign({}, page.data.currentFamily, {
+    currentRole: 'admin', personCount: 3, sharedAt: null, shareReminderDismissedAt: null
+  });
+  app.setCurrentFamily(family);
+  page.data.currentFamily = family;
   await page.refreshTreeAd();
-  assert.equal(page.data.topAdVisible, false);
-  assert.equal(calls.length, 0);
-  await page.dismissShareReminder();
-  assert.equal(page.data.showShareReminder, false);
+  assert.deepEqual(calls, [{ action: 'membership.status', familyId: family._id }]);
   assert.equal(page.data.topAdVisible, true);
   assert.equal(page.data.topAdUnitId, 'adunit-48f60f50925b53d9');
   page.openTopAdMembership();
@@ -90,14 +91,9 @@ test('顶部广告按当前家谱权益刷新，会员返回、无家谱、未�
   assert.equal(page.data.topAdVisible, false);
 });
 
-test('production 顶部广告邀请优先，免费展示且会员三种角色隐藏', async function (t) {
-  const { app, page, calls } = topAdFixture(t);
+test('production 顶部广告免费展示且会员三种角色隐藏', async function (t) {
+  const { app, page } = topAdFixture(t);
   app.globalData.environment = 'production';
-  page.data.showShareReminder = true;
-  await page.refreshTreeAd();
-  assert.equal(page.data.topAdVisible, false);
-  assert.equal(calls.length, 0);
-  page.data.showShareReminder = false;
   await page.refreshTreeAd();
   assert.equal(page.data.topAdVisible, true);
   assert.equal(page.data.topAdUnitId, 'adunit-48f60f50925b53d9');
@@ -132,17 +128,15 @@ test('顶部广告未启用环境、基础库不支持及注销冷静期不读�
   assert.equal(calls.length, 0);
 });
 
-test('顶部广告迟到结果不会覆盖邀请引导、切谱或离页，旧组件事件不影响新广告', async function (t) {
+test('切谱或离页后顶部广告忽略迟到结果，旧组件事件不影响新广告', async function (t) {
   const { app, page } = topAdFixture(t);
   let resolve;
   t.mock.method(api, 'call', function () { return new Promise(function (yes) { resolve = yes; }); });
   const family = page.data.currentFamily;
   for (const invalidate of [
-    function () { page.data.showShareReminder = true; },
     function () { app.setCurrentFamily(Object.assign({}, family, { _id: 'other' })); },
     function () { page.onHide(); }
   ]) {
-    page.data.showShareReminder = false;
     page._adPageHidden = false;
     app.setCurrentFamily(family);
     const pending = page.refreshTreeAd();
@@ -162,7 +156,7 @@ test('顶部广告迟到结果不会覆盖邀请引导、切谱或离页，旧�
   assert.equal(page.data.topAdLoaded, false);
 });
 
-test('顶部与人物弹框广告分别处理事件，顶部模板与邀请互斥且清屏和手机横屏不渲染、大屏横屏可展示', async function (t) {
+test('顶部与人物弹框广告分别处理事件，顶部模板在清屏和手机横屏不渲染、大屏横屏可展示', async function (t) {
   const { page } = topAdFixture(t);
   const previousUnit = commerceConfig.bannerAdUnits.staging.memberSheet;
   commerceConfig.bannerAdUnits.staging.memberSheet = 'adunit-test-member';
@@ -176,7 +170,7 @@ test('顶部与人物弹框广告分别处理事件，顶部模板与邀请互�
   assert.equal(page.data.memberAdReserved, false);
   assert.equal(page.data.memberAdVisible, false, '关闭人物弹框销毁原生广告，禁止隐藏视频');
   const template = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/tree/index.wxml'), 'utf8');
-  assert.match(template, /tree-share-reminder" wx:if="\{\{showShareReminder && !showMyMiniProgramGuide\}\}"[\s\S]*?<view class="tree-top-ad" wx:elif="\{\{topAdVisible && !showMyMiniProgramGuide && !isCleanScreen && \(!isLandscape \|\| isLargeDevice\)\}\}"/);
+  assert.match(template, /<view class="tree-top-ad" wx:if="\{\{topAdVisible && !showMyMiniProgramGuide && !isCleanScreen && \(!isLandscape \|\| isLargeDevice\)\}\}"/);
   assert.match(template, /<ad-custom[^>]*bindload="adLoad"[^>]*binderror="adError"[^>]*bindclose="adClose"/);
   assert.match(template, /tree-top-ad-actions" wx:if="\{\{topAdLoaded\}\}"[\s\S]*tree-top-ad-close"[^>]*aria-label="关闭广告"[^>]*bindtap="dismissTopAd"[\s\S]*<icon type="cancel"[\s\S]*tree-top-ad-membership" bindtap="openTopAdMembership">开通会员，全家人免广告/);
 });

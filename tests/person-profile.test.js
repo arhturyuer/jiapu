@@ -35,16 +35,15 @@ test('11项字段完整保存读取，旧客户端部分更新与清空保持籍
   const logs = h.db.all('audit_logs').filter(row => row.contribution);
   assert.ok(logs.some(row => row.contribution.changes.some(change => change.label === '号' && change.after === '青山、南山')));
 });
-test('新建人物支持全部扩展，普通成员审核前后值及拒绝不提前生效', async () => {
-  const h = fixture(); h.role('member');
-  await ok(h, 'person.update', { data: values });
+test('新建人物支持全部扩展，历史申请审核前后值及拒绝不提前生效', async () => {
+  const h = fixture();
+  const request = { familyId: 'family', type: 'update_person', status: 'pending' };
+  h.db.put('change_requests', 'old-request', { ...request, payload: { personId: 'person', changes: values } });
   assert.equal((await ok(h, 'person.get')).person.courtesyName, '');
-  let request = h.db.all('change_requests')[0]; h.role('admin');
-  await ok(h, 'change.review', { changeRequestId: request._id, decision: 'approve' });
+  await ok(h, 'change.review', { changeRequestId: 'old-request', decision: 'approve' });
   assert.deepEqual((await ok(h, 'person.get')).person.artNames, values.artNames);
-  h.role('member'); await ok(h, 'person.update', { data: { courtesyName: '不应生效' } });
-  request = h.db.all('change_requests').find(row => row.status === 'pending'); h.role('admin');
-  await ok(h, 'change.review', { changeRequestId: request._id, decision: 'reject' });
+  h.db.put('change_requests', 'reject-request', { ...request, payload: { personId: 'person', changes: { courtesyName: '不应生效' } } });
+  await ok(h, 'change.review', { changeRequestId: 'reject-request', decision: 'reject' });
   assert.equal((await ok(h, 'person.get')).person.courtesyName, values.courtesyName);
   const created = await ok(h, 'person.createRelated', { anchorPersonId: 'person', relationType: 'son', person: { name: '虚构子女', gender: 'male', lifeStatus: 'deceased', ...values } });
   assert.ok(created);

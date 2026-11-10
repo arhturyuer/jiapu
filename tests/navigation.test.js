@@ -241,20 +241,17 @@ test('家谱标题在无数据、加载、错误和注销时不打开选择器�
   }
 });
 
-test('从标题切谱保留横屏清屏，重置人物视角并加载新谱，首页邀请从完整家谱进入', t => {
+test('从标题切谱保留横屏清屏，重置人物视角并加载新谱', t => {
   const { page, app } = treePage(t);
   const family = { _id: 'fictional-next-family', name: '虚构长家谱名称'.repeat(5) };
   let flushed = 0;
-  const loads = [], invitations = [];
+  const loads = [];
   page.flushGraphPreference = () => { flushed++; };
   page.loadPage = pending => { loads.push(pending); page.setData({ currentFamily: app.currentFamily }); };
-  page.openShareSheet = (...args) => { invitations.push(args); };
   for (const isLandscape of [false, true]) {
     for (const isCleanScreen of [false, true]) {
       Object.assign(page.data, { familyList: [family], isLandscape, isCleanScreen, showFamilySheet: true,
         viewMode: 'perspective', viewpointId: 'fictional-person', viewpointName: '虚构家人', selectedPersonId: 'fictional-person', collapsedPersonIds: ['fictional-person'] });
-      page.startShare();
-      assert.deepEqual(invitations.at(-1), ['full']);
       page.switchFamily({ currentTarget: { dataset: { id: family._id } } });
       assert.equal(app.currentFamily, family);
       assert.equal(page.data.currentFamily.name, family.name);
@@ -279,7 +276,7 @@ test('首页仅在标题启用切谱，操作区与示例分享保持各自契�
   assert.equal((tree.match(/bindtitleswitch="openFamilySheet"/g) || []).length, 1);
   assert.doesNotMatch(tree, /class="family-switch"/);
   assert.match(tree, /class="family-option-copy"[\s\S]*class="family-option-name">\{\{item.name\}\}/);
-  assert.match(tree, /bindtap="startShare"><text[^>]*>邀请家人<\/text><\/view>/);
+  assert.match(tree, /open-type="share" data-forward-view="full"><text[^>]*>转发<\/text><\/button>/);
   const navigation = read('components/page-navigation/index.wxml');
   assert.match(navigation, /wx:if="\{\{titleSwitchable\}\}"[\s\S]*bindtap="switchTitle"[\s\S]*aria-label="\{\{title \+ '，切换家谱'\}\}"/);
   assert.match(navigation, /<text wx:else class="navigation-title"/);

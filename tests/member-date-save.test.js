@@ -50,8 +50,8 @@ function server(role = 'admin') {
       return value;
     },
     requireActiveUser: async () => {},
-    requireMembership: async () => {
-      context.assert(['admin', 'member'].includes(role), 'NO_PERMISSION', 'no permission');
+    requireMembership: async (familyId, allowed) => {
+      context.assert(allowed.includes(role), 'NO_PERMISSION', 'no permission');
       return { family: db.get('families', 'fake-family'), membership: { role, displayName: '' } };
     },
     testAccounts: { usesTestIdentity: () => true }, cloud: { getWXContext: () => ({}) },
@@ -212,24 +212,21 @@ test('未知写入异常回滚，安全提示含问题编号且可重试', async
   assert.equal(page.data.hasFormChanges, false);
 });
 
-test('普通成员日期修改进入审核，人物原值保持且刷新角标', async function (t) {
-  const { page, service, calls } = await pageFor(t, 'member');
-  changeDates(page, { birthDateInfo: birth[0], deathDateInfo: death[1] });
-  await page.submit();
+test('旧成员不能再提交日期修改，管理者可以审核已存在的日期申请', async function () {
+  const service = server('member');
+  const changes = { birthDateInfo: birth[0], deathDateInfo: death[1] };
+  await assert.rejects(service.update({ personId: 'fake-person', data: changes, requestId: 'blocked' }), { code: 'NO_PERMISSION' });
   assert.equal(service.db.get('persons', 'fake-person').birthDateInfo, null);
-  const requests = service.db.all('change_requests');
-  assert.equal(requests.length, 1);
-  assert.deepEqual(requests[0].payload.changes.birthDateInfo, birth[0]);
-  assert.deepEqual(requests[0].payload.changes.deathDateInfo, death[1]);
-  assert.equal(calls.cache.length, 0);
-  assert.equal(calls.badge, 1);
-  assert.match(page.data.resultText, /管理员审核/);
+  assert.equal(service.db.all('change_requests').length, 0);
+  service.db.put('change_requests', 'old-date', {
+    familyId: 'fake-family', type: 'update_person', status: 'pending', payload: { personId: 'fake-person', changes }
+  });
   service.setRole('admin');
-  await service.review({ changeRequestId: requests[0]._id, decision: 'approve', requestId: 'approve-date' });
+  await service.review({ changeRequestId: 'old-date', decision: 'approve', requestId: 'approve-date' });
   const approved = service.db.get('persons', 'fake-person');
   assert.deepEqual(approved.birthDateInfo, birth[0]);
   assert.deepEqual(approved.deathDateInfo, death[1]);
-  assert.equal(service.db.get('change_requests', requests[0]._id).status, 'approved');
+  assert.equal(service.db.get('change_requests', 'old-date').status, 'approved');
 });
 
 test('旧记录缺少日期字段及已有空日期区间均可补全，重放请求不重复写入', async function () {

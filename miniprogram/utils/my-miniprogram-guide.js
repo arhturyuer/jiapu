@@ -47,7 +47,7 @@ function eligible(page, app) {
     && !data.orientationChanging && !page._myMiniProgramTourActive && !page._myMiniProgramNotificationsActive && !page._graphGestureActive
     && !page._gesturePending && !data.posterGenerating
     && !data.showMemberSheet && !data.showFamilySheet && !data.showPerspectiveSheet
-    && !data.showChildOrderSheet && !data.showShareSheet && !data.showExportSheet;
+    && !data.showChildOrderSheet && !data.showExportSheet;
 }
 
 function placement(platform) {
