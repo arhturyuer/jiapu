@@ -15,7 +15,7 @@
     <view class="tree-toolbar {{loading || error ? 'is-disabled' : ''}}">
       <view data-reading-control="true" aria-role="button" class="view-mode-entry" bindtap="openPerspectiveSheet" aria-label="{{(viewMode === 'perspective' ? '从' + viewpointName + '看' : '全谱浏览') + '，切换查看方式'}}"><text class="view-mode-label">{{viewMode === 'perspective' ? '从' + viewpointName + '看' : '全谱浏览'}}</text><view class="toolbar-arrow" aria-hidden="true"></view></view>
       <view data-reading-control="true" aria-role="button" class="toolbar-export" bindtap="openExportSheet" aria-label="导出家谱，选择图片或PDF"><text class="toolbar-action-label">导出</text><view class="toolbar-arrow" aria-hidden="true"></view></view>
-      <button class="toolbar-share" open-type="share" disabled="{{loading || error || !example}}"><text class="toolbar-action-label">邀请家人</text></button>
+      <button class="toolbar-share" open-type="share" disabled="{{loading || error || !example}}"><text class="toolbar-action-label">转发</text></button>
     </view>
   </view>
   <view class="example-workspace">

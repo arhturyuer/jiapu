@@ -70,9 +70,27 @@ test('家庭页集中家谱管理入口并移除最近动态', function () {
   const legacyDashboard = legacyApi.match(/async function familyDashboard\(event\) \{([\s\S]*?)\n\}/);
 
   assert.match(template, /家谱管理/);
-  ['切换家谱', '家谱变更历史', '完整家庭备份', '家谱显示设置', '家人权限与家谱管理', '家谱回收站'].forEach(function (label) {
-    assert.match(template, new RegExp(label));
-  });
+  const singleLineEntries = {
+    openFamilySheet: '切换家谱',
+    openFamilyProfile: '家谱资料',
+    openMembership: '{{membershipTierText}}',
+    openContributions: '资料维护记录',
+    openActivity: '家谱变更历史',
+    openFamilyBackup: '完整家庭备份',
+    openDisplaySettings: '家谱显示设置',
+    openNotificationSettings: '订阅微信提醒',
+    openFamilyManage: '家人权限与家谱管理'
+  };
+  const managementList = template.slice(template.indexOf('>家谱管理</text>'), template.indexOf('class="family-upgrade"'));
+  assert.equal((managementList.match(/class="setting-row"/g) || []).length, Object.keys(singleLineEntries).length);
+  assert.doesNotMatch(managementList, /class="setting-desc"/);
+  for (const [handler, title] of Object.entries(singleLineEntries)) {
+    const row = managementList.match(new RegExp(`<view[^>]*class="setting-row"[^>]*bindtap="${handler}"[^>]*>([^\\n]*)</view>`));
+    assert.ok(row, title);
+    assert.equal(row[1], `<text class="setting-title">${title}</text><text class="setting-arrow">›</text>`);
+  }
+  assert.doesNotMatch(source, /contributionText|contributionEntry\.(load|cancel)|getContributionSummary/);
+  assert.match(template, /家谱回收站/);
   assert.match(source, /app\.loadFamilyPages\(true/);
   assert.match(source, /switchFamily\s*:/);
   assert.match(source, /openArchivedFamily\s*:/);

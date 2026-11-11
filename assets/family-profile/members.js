@@ -36,7 +36,6 @@ function reconcileCurrentFamily(families) {
 Page(launchAd.wrap({
   onNavigationLayout: navigationPage.changed,
   data: {
-    contributionText: '正在读取编写记录…',
     navigationHeight: 64,
     loading: true,
     familyList: [],
@@ -53,7 +52,6 @@ Page(launchAd.wrap({
     systemShareCard: shareCard.create({ kind: 'discovery' }),
     membershipActive: false,
     membershipTierText: '免费版',
-    membershipDetailText: '升级后全体家人共享会员权益',
     adUnitId: '',
     adLoaded: false, adFamilyId: '', adVersion: 0,
     adVisible: false
@@ -65,8 +63,8 @@ Page(launchAd.wrap({
     this.loadNotificationTemplates();
     return this.loadDashboard({ refreshDashboard: true });
   },
-  onHide: function () { contributionEntry.cancel(this); this._loadRequestId = (this._loadRequestId || 0) + 1; this._adPageHidden = true; adAccess.hide(this, false); },
-  onUnload: function () { this._unloaded = true; contributionEntry.cancel(this); this._loadRequestId = (this._loadRequestId || 0) + 1; this._adPageHidden = true; adAccess.hide(this, false); },
+  onHide: function () { this._loadRequestId = (this._loadRequestId || 0) + 1; this._adPageHidden = true; adAccess.hide(this, false); },
+  onUnload: function () { this._unloaded = true; this._loadRequestId = (this._loadRequestId || 0) + 1; this._adPageHidden = true; adAccess.hide(this, false); },
 
   loadNotificationTemplates: function () {
     const self = this;
@@ -98,7 +96,6 @@ Page(launchAd.wrap({
   loadDashboard: function (options) {
     const self = this;
     const config = options || {};
-    contributionEntry.cancel(this);
     adAccess.hide(this, false);
     const requestId = this._loadRequestId = (this._loadRequestId || 0) + 1;
     const hasContent = this._hasLoaded && !this.data.loading;
@@ -107,10 +104,7 @@ Page(launchAd.wrap({
     const currentFamilyId = currentFamily && currentFamily._id;
     const sameFamily = displayedFamilyId === currentFamilyId;
     if (!config.force && !config.refreshDashboard && hasContent && sameFamily && app.isCacheFresh('familyPages', true) && (!currentFamily || app.isCacheFresh('dashboard', currentFamily._id))) {
-      if (currentFamily) {
-        contributionEntry.load(this, currentFamily._id);
-        this.prepareForward();
-      }
+      if (currentFamily) this.prepareForward();
       return adAccess.refresh(this, app, 'family', currentFamily);
     }
     if (!hasContent) this.setData({ loading: true });
@@ -137,7 +131,6 @@ Page(launchAd.wrap({
           showFamilySheet: false,
           membershipActive: false,
           membershipTierText: '免费版',
-          membershipDetailText: '升级后全体家人共享会员权益',
           adVisible: false
         });
         self._hasLoaded = true;
@@ -147,7 +140,6 @@ Page(launchAd.wrap({
     }).then(function (data) {
       if (requestId !== self._loadRequestId) return;
       if (!data) return;
-      contributionEntry.load(self, data.family._id, '', { force: Boolean(config.force || config.refreshDashboard) });
       const membershipPresentation = membershipDisplay.fromFamily(data.family);
       self.setData({
         loading: false,
@@ -158,7 +150,6 @@ Page(launchAd.wrap({
         pendingChanges: data.pendingChanges || [],
         membershipActive: membershipPresentation.active,
         membershipTierText: membershipPresentation.tierText,
-        membershipDetailText: membershipPresentation.detailText,
         adVisible: false
       });
       shareCard.createAndRender(self, 'members-share-card', { kind: 'discovery' }).then(function (card) {

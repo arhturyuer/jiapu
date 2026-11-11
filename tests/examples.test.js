@@ -190,7 +190,7 @@ test('所有示例入口使用底部创建模块和真实家谱浏览工具', fu
   assert.match(style, /\.example-page\.is-landscape \.graph-viewport \{[^}]*flex:1/);
   assert.match(page, /scroll-x[\s\S]*bindtap="selectExampleTab"/);
   assert.match(page, /example-footer[\s\S]*认识有谱[\s\S]*修谱指南[\s\S]*example-create-actions/);
-  assert.match(page, /<button class="toolbar-share" open-type="share" disabled="\{\{loading \|\| error \|\| !example\}\}"><text[^>]*>邀请家人<\/text><\/button>/);
+  assert.match(page, /<button class="toolbar-share" open-type="share" disabled="\{\{loading \|\| error \|\| !example\}\}"><text[^>]*>转发<\/text><\/button>/);
   assert.doesNotMatch(page, /showShareSheet|closeShareSheet|分享示例家谱/);
   assert.doesNotMatch(source, /showShareSheet|startShare|closeShareSheet/);
   assert.doesNotMatch(style, /\.create \{ display:none/);

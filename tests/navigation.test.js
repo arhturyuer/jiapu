@@ -282,7 +282,7 @@ test('首页仅在标题启用切谱，操作区与示例分享保持各自契�
   assert.match(navigation, /<text wx:else class="navigation-title"/);
   for (const name of ['example', 'members']) assert.doesNotMatch(read('pages/' + name + '/index.wxml'), /title-switchable|bindtitleswitch/);
   assert.match(read('pages/members/index.wxml'), /<page-navigation\b[^>]*\bpage-gutter\b[^>]*bindlayout="onNavigationLayout"/);
-  assert.match(read('pages/example/index.wxml'), /open-type="share"[^>]*><text[^>]*>邀请家人<\/text><\/button>/);
+  assert.match(read('pages/example/index.wxml'), /open-type="share"[^>]*><text[^>]*>转发<\/text><\/button>/);
 });
 
 for (const name of ['tree', 'example']) {
