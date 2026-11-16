@@ -1,3 +1,4 @@
+const environmentConfig = require('../../config/env');
 const contributionEntry = require('../../utils/contribution-entry');
 const navigationPage = require('../../utils/navigation-page');
 const launchAd = require('../../utils/launch-ad');
@@ -194,7 +195,7 @@ Page(launchAd.wrap({
     const family = this.data.familyList.find(function (item) { return item._id === familyId; });
     if (!family) return;
     app.setCurrentFamily(family);
-    wx.setStorageSync('youpu_pending_view', { mode: 'full', personId: '' });
+    wx.setStorageSync(environmentConfig.storageKey('youpu_pending_view', app.globalData && app.globalData.environment), { mode: 'full', personId: '' });
     this.setData({ currentFamily: family, showFamilySheet: false });
     this.loadDashboard();
   },

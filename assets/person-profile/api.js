@@ -9,17 +9,15 @@ let mediaCacheVersion = 0;
 function mediaActorKey() {
   if (typeof getApp !== 'function') return '';
   const app = getApp();
-  return app && app.globalData && app.globalData.user ? app.globalData.user._id || '' : '';
+  const runtime = environmentConfig.resolveRuntimeEnvironment(wx);
+  const actor = app && app.globalData && app.globalData.user;
+  return runtime.active + ':' + (actor && actor._id || '');
 }
 
 function clearMediaUrlCache() {
   mediaCacheVersion += 1;
   mediaUrlCache = {};
   mediaUrlRequests = {};
-}
-
-function currentEnvironment() {
-  return environmentConfig.resolveRuntimeEnvironment(typeof wx === 'undefined' ? null : wx).environment;
 }
 
 function requestId() {
@@ -90,7 +88,7 @@ function call(type, data) {
       let cloudRequest;
       try {
         cloudRequest = wx.cloud.callFunction({
-          name: currentEnvironment().userApi,
+          name: runtime.environment.userApi,
           data: payload
         });
       } catch (error) {
@@ -143,6 +141,12 @@ function call(type, data) {
         finish(reject, normalized);
       });
     }).catch(function (error) {
+      if (runtime.active === 'staging' &&
+          (error.code === 'FUNCTION_NOT_FOUND' || /function not found|function not exists/i.test(error.message))) {
+        error.code = 'TEST_RUNTIME_UNAVAILABLE';
+        error.message = '测试区暂不可用，请联系维护人员';
+        error.isBusinessError = true;
+      }
       if (!error.isBusinessError && retriesLeft > 0) {
         return new Promise(function (resolve) { setTimeout(resolve, 250); }).then(function () {
           return invoke(retriesLeft - 1);

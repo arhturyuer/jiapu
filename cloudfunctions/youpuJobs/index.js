@@ -84,7 +84,9 @@ function assertAuthorized(event) {
   const context = cloud.getWXContext() || {};
   const hasUserIdentity = Boolean(context.OPENID || context.UNIONID || context.UID);
   const triggerName = event && (event.triggerName || event.TriggerName);
-  const isKnownTimer = triggerName === 'youpu-retention-maintenance';
+  const isKnownTimer = Boolean(triggerName) && (cloud.sharedTest
+    ? [cloud.sharedTest.timer, cloud.sharedTest.taskTimer].includes(triggerName)
+    : triggerName === 'youpu-retention-maintenance');
   const isTimer = event && (event.Type === 'Timer' || event.type === 'Timer' || isKnownTimer);
   if (isKnownTimer && isTimer && !hasUserIdentity) return;
   const isTaskDispatch = event && ['task.account-export', 'task.family-backup', 'task.notification', 'task.family-copy', 'task.pdf-export'].includes(event.action || event.type);
@@ -108,7 +110,7 @@ async function maybeGet(collectionName, id) {
 async function ensureCollections(event) {
   const created = [];
   const existing = [];
-  for (const name of COLLECTIONS) {
+  for (const name of cloud.sharedTest ? cloud.sharedTest.collections : COLLECTIONS) {
     try {
       await db.createCollection(name);
       created.push(name);
@@ -120,6 +122,7 @@ async function ensureCollections(event) {
       }
     }
   }
+  if (cloud.sharedTest && event.collectionsOnly === true) return { created, existing };
   await guidesSeed.initialize(db);
   await db.collection('system_config').doc('schema').set({
     data: {
@@ -798,7 +801,9 @@ async function buildFamilyBackup(task) {
     const buffer = await zipBuffer(entries);
     if (buffer.length > maxPartBytes) throw new Error('单个备份分卷超过 100MB，请联系微信客服');
     const fileName = safeFileName(dataset.family.name, '家庭') + '-有谱完整备份-' + String(partIndex + 1).padStart(2, '0') + '.zip';
-    const cloudPath = ['family-backups', task.familyId, task._id, fileName].join('/');
+    const objectName = cloud.sharedTest ? 'part-' + (partIndex + 1) + '.zip' : fileName;
+    const relativePath = ['family-backups', task.familyId, task._id, objectName].join('/');
+    const cloudPath = cloud.sharedTest ? cloud.sharedTest.path(relativePath) : relativePath;
     const upload = await cloud.uploadFile({ cloudPath: cloudPath, fileContent: buffer });
     if (!upload || !upload.fileID) throw new Error('备份分卷上传失败');
     uploadedParts.push({ fileId: upload.fileID, cloudPath: cloudPath, fileName: fileName, size: buffer.length });
@@ -951,6 +956,7 @@ async function processNotificationEvent(eventId) {
 }
 
 async function recoverPendingNotifications() {
+  if (cloud.sharedTest) return 0;
   const result = await db.collection('notifications').where({ kind: 'subscription_event', status: 'pending' }).limit(20).get();
   for (const notification of result.data || []) await processNotificationEvent(notification._id);
   return (result.data || []).length;
@@ -958,6 +964,30 @@ async function recoverPendingNotifications() {
 
 const pdfWorker = pdfExport.createWorker({ db, cloud });
 const familyCopyWorker = familyCopy.createWorker({ db, cloud, dispatchJob: jobDispatcher.dispatchJob, environmentId: process.env.TCB_ENV || process.env.SCF_NAMESPACE || process.env.JOB_FUNCTION_NAMESPACE });
+
+async function processPendingTestTask() {
+  const now = new Date();
+  const [exports, pendingCopies, expiredCopies] = await Promise.all([
+    db.collection('export_tasks').where({ status: 'pending' }).limit(20).get(),
+    db.collection('family_copy_tasks').where({ status: 'pending' }).limit(1).get(),
+    db.collection('family_copy_tasks').where({ status: 'processing', leaseUntil: _.lte(now) }).limit(1).get()
+  ]);
+  const exportWorkers = {
+    account_export: processAccountExportTask,
+    family_backup: processFamilyBackupTask,
+    family_pdf: pdfWorker.process
+  };
+  const candidates = (exports.data || [])
+    .filter(task => Object.hasOwn(exportWorkers, task.kind || 'account_export') &&
+      !(task.kind === 'family_pdf' && task.miniCodeRequired && !task.miniCodeBase64))
+    .map(task => ({ task, run: exportWorkers[task.kind || 'account_export'] }));
+  for (const task of [...(pendingCopies.data || []), ...(expiredCopies.data || [])]) {
+    candidates.push({ task, run: familyCopyWorker.process });
+  }
+  candidates.sort((a, b) => new Date(a.task.updatedAt) - new Date(b.task.updatedAt));
+  const next = candidates[0];
+  return next ? next.run(next.task._id) : { pending: false };
+}
 
 async function retentionRun() {
   return {
@@ -1051,6 +1081,7 @@ exports.main = async function (event) {
   const requestId = String(request.requestId || crypto.randomBytes(8).toString('hex')).slice(0, 80);
   try {
     if (action === 'moderation.callback' || request.traceId || request.trace_id) {
+      if (cloud.sharedTest) throw new Error('测试图片仅支持人工审核');
       const data = await moderationCallback(request);
       console.log(JSON.stringify({ requestId: requestId, actorId: 'system', action: 'moderation.callback', success: true, durationMs: Date.now() - startedAt, resultCode: 'OK' }));
       return { success: true, data: data, requestId: requestId };
@@ -1060,14 +1091,19 @@ exports.main = async function (event) {
     let resolvedAction = action;
     if (action === 'system.bootstrap') data = await ensureCollections(request);
     if (action === 'maintenance.family-ownership') {
+      if (cloud.sharedTest) throw new Error('共享测试区从空集合启动，无需迁移');
       const context = cloud.getWXContext() || {};
       if (triggerName || context.OPENID || context.UNIONID || context.UID) throw new Error('管理权迁移仅允许服务端运维调用');
       data = await ownershipMigration.run(request, process.env.TCB_ENV || process.env.SCF_NAMESPACE || context.ENV || process.env.JOB_FUNCTION_NAMESPACE);
       if (!request.dryRun && !request.cursor) data.guideUpdated = await guidesSeed.refreshFamilyForward(db);
     }
-    if (triggerName === 'youpu-retention-maintenance') {
+    if (triggerName === (cloud.sharedTest ? cloud.sharedTest.timer : 'youpu-retention-maintenance')) {
       resolvedAction = 'maintenance.retention';
       data = await retentionRun();
+    }
+    if (cloud.sharedTest && triggerName === cloud.sharedTest.taskTimer && triggerName) {
+      resolvedAction = 'maintenance.pending-test-task';
+      data = await processPendingTestTask();
     }
     if (!data && action === 'task.account-export') {
       resolvedAction = action;
@@ -1086,6 +1122,7 @@ exports.main = async function (event) {
       data = await familyCopyWorker.process(String(request.taskId || '').trim().slice(0, 80));
     }
     if (!data && action === 'task.notification') {
+      if (cloud.sharedTest) throw new Error('测试区禁用真实订阅消息');
       resolvedAction = action;
       data = await processNotificationEvent(String(request.taskId || '').trim().slice(0, 80));
     }

@@ -176,7 +176,8 @@ function createWorker(options) {
     const prefix = String(asset.fileId).match(/^cloud:\/\/[^/]+\//);
     if (!prefix || environmentId && !String(asset.fileId).startsWith('cloud://' + environmentId + '.')) return { reason: 'unavailable' };
     const extension = /\.(jpg|jpeg|png|webp)$/i.exec(asset.cloudPath || asset.fileId);
-    const cloudPath = 'family-copies/' + task._id + '/' + assetId + '.' + (extension ? extension[1].toLowerCase() : 'jpg');
+    const relativePath = 'family-copies/' + task._id + '/' + assetId + '.' + (extension ? extension[1].toLowerCase() : 'jpg');
+    const cloudPath = cloud.sharedTest ? cloud.sharedTest.path(relativePath) : relativePath;
     const expectedFileId = prefix[0] + cloudPath;
     // Reserve the deterministic file ID before upload so hard timeouts and
     // lost upload responses can be cleaned without listing the storage bucket.

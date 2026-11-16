@@ -150,22 +150,26 @@ App({
     this._inactiveLoginAt = 0;
   },
 
+  storageKey: function (key) {
+    return environmentConfig.storageKey(key, this.globalData.environment);
+  },
+
   restoreLocalState: function () {
     this._identityConfirmed = false;
     this._allowStoredFamilyRestore = true;
     this._loginCandidate = this.readLoginCache();
     try {
-      const family = wx.getStorageSync('youpu_current_family');
-      const previous = wx.getStorageSync('youpu_user');
+      const family = wx.getStorageSync(this.storageKey('youpu_current_family'));
+      const previous = wx.getStorageSync(this.storageKey('youpu_user'));
       this._preferredFamilyActor = previous && previous._id || this._loginCandidate && this._loginCandidate.user._id || '';
-      const savedScope = wx.getStorageSync('youpu_current_family_scope');
+      const savedScope = wx.getStorageSync(this.storageKey('youpu_current_family_scope'));
       const scope = this.loginScope() || this.globalData.environment + '|' + this.globalData.env;
       this._preferredFamilyId = (!savedScope || savedScope === scope + '|' + this._preferredFamilyActor) && family && family._id || '';
       if (savedScope && savedScope !== scope + '|' + this._preferredFamilyActor) this._allowStoredFamilyRestore = false;
     } catch (error) { this._preferredFamilyId = ''; this._preferredFamilyActor = ''; }
     this.globalData.user = null;
     this.globalData.currentFamily = null;
-    try { wx.removeStorageSync('youpu_openid'); } catch (error) {}
+    try { wx.removeStorageSync(this.storageKey('youpu_openid')); } catch (error) {}
   },
 
   ensureLogin: function (options) {
@@ -224,7 +228,7 @@ App({
       } else {
         self.loginUpdatedAt = fetchedAt; self.persistLoginCache();
       }
-      try { wx.setStorageSync('youpu_user', data.user); } catch (error) {}
+      try { wx.setStorageSync(self.storageKey('youpu_user'), data.user); } catch (error) {}
       return data;
     }).catch(function (error) { console.error('有谱登录失败', error); throw error; }).then(function (data) {
       if ((self._sessionVersion || 0) === sessionVersion) self.loginPromise = null;
@@ -802,11 +806,11 @@ App({
     const previous = this.globalData.currentFamily;
     this.globalData.currentFamily = family || null;
     if (family) {
-      try { wx.setStorageSync('youpu_current_family', family); } catch (error) {}
-      try { wx.setStorageSync('youpu_current_family_scope', (this.loginScope() || this.globalData.environment + '|' + this.globalData.env) + '|' + (this.globalData.user && this.globalData.user._id || '')); } catch (error) {}
+      try { wx.setStorageSync(this.storageKey('youpu_current_family'), family); } catch (error) {}
+      try { wx.setStorageSync(this.storageKey('youpu_current_family_scope'), (this.loginScope() || this.globalData.environment + '|' + this.globalData.env) + '|' + (this.globalData.user && this.globalData.user._id || '')); } catch (error) {}
       this._preferredFamilyId = family._id; this._preferredFamilyActor = this.globalData.user && this.globalData.user._id || '';
     } else {
-      try { wx.removeStorageSync('youpu_current_family'); wx.removeStorageSync('youpu_current_family_scope'); } catch (error) {}
+      try { wx.removeStorageSync(this.storageKey('youpu_current_family')); wx.removeStorageSync(this.storageKey('youpu_current_family_scope')); } catch (error) {}
       this._preferredFamilyId = ''; this._preferredFamilyActor = '';
     }
     const changedFamily = (previous && previous._id || '') !== (family && family._id || '');
@@ -834,21 +838,21 @@ App({
     if (!this.globalData.currentFamily && this._identityConfirmed !== false && this._allowStoredFamilyRestore === true) {
       const scope = this.loginScope() || this.globalData.environment + '|' + this.globalData.env;
       const actor = this.globalData.user && this.globalData.user._id || '';
-      try { if (actor && wx.getStorageSync('youpu_current_family_scope') === scope + '|' + actor) this.globalData.currentFamily = wx.getStorageSync('youpu_current_family') || null; } catch (error) {}
+      try { if (actor && wx.getStorageSync(this.storageKey('youpu_current_family_scope')) === scope + '|' + actor) this.globalData.currentFamily = wx.getStorageSync(this.storageKey('youpu_current_family')) || null; } catch (error) {}
     }
     return this.globalData.currentFamily;
   },
 
   setUser: function (user) {
     this.globalData.user = user;
-    try { wx.setStorageSync('youpu_user', user); } catch (error) {}
+    try { wx.setStorageSync(this.storageKey('youpu_user'), user); } catch (error) {}
     this.persistLoginCache();
     this.invalidateCache({ profile: true });
   },
 
   openPerspective: function (family, personId) {
     this.setCurrentFamily(family);
-    wx.setStorageSync('youpu_pending_view', {
+    wx.setStorageSync(this.storageKey('youpu_pending_view'), {
       mode: 'perspective',
       personId: personId
     });
@@ -856,15 +860,15 @@ App({
 
   openFullGraph: function (family) {
     if (family) this.setCurrentFamily(family);
-    wx.setStorageSync('youpu_pending_view', {
+    wx.setStorageSync(this.storageKey('youpu_pending_view'), {
       mode: 'full',
       personId: ''
     });
   },
 
   consumePendingView: function () {
-    const view = wx.getStorageSync('youpu_pending_view') || null;
-    wx.removeStorageSync('youpu_pending_view');
+    const view = wx.getStorageSync(this.storageKey('youpu_pending_view')) || null;
+    wx.removeStorageSync(this.storageKey('youpu_pending_view'));
     return view;
   },
 
@@ -877,18 +881,18 @@ App({
   },
 
   clearTestSession: function () {
-    reading.reset();
+    if (this.globalData.environment !== 'staging') return;
     this.clearLocalData();
     const keys = wx.getStorageInfoSync().keys || [];
     keys.forEach(function (key) {
-      if (key.indexOf('youpu_') === 0) wx.removeStorageSync(key);
+      if (key.startsWith('youpu_test_') || key.startsWith('youpu_purchase:test:')) wx.removeStorageSync(key);
     });
   },
 
   clearLocalData: function () {
     this.clearLoginCache();
     this._identityConfirmed = false;
-    profileImages.clear();
+    profileImages.clear(this);
     activityLedger.clear((this.globalData.environment || '') + '|' + (this.globalData.env || ''), this.globalData.user && this.globalData.user._id);
     this._analyticsVisits = {};
     this._sessionVersion = (this._sessionVersion || 0) + 1;
@@ -897,11 +901,12 @@ App({
     this.globalData.deletion = null;
     this.clearPendingBadge();
     api.clearMediaUrlCache();
-    wx.removeStorageSync('youpu_user');
-    wx.removeStorageSync('youpu_openid');
-    wx.removeStorageSync('youpu_current_family');
-    wx.removeStorageSync('youpu_pending_view');
-    wx.removeStorageSync('youpu_avatar_cache');
+    wx.removeStorageSync(this.storageKey('youpu_user'));
+    wx.removeStorageSync(this.storageKey('youpu_openid'));
+    wx.removeStorageSync(this.storageKey('youpu_current_family'));
+    wx.removeStorageSync(this.storageKey('youpu_current_family_scope'));
+    wx.removeStorageSync(this.storageKey('youpu_pending_view'));
+    wx.removeStorageSync(this.storageKey('youpu_avatar_cache'));
     this.globalData.user = null;
     this.globalData.familyList = [];
     this.globalData.currentFamily = null;

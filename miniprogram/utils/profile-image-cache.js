@@ -1,4 +1,5 @@
 const api = require('./api');
+const environmentConfig = require('../config/env');
 const STORAGE_KEY = 'youpu_profile_images_v1';
 const QR_TTL = 12 * 60 * 60 * 1000;
 
@@ -7,20 +8,26 @@ function createCache(wxApi, client) {
   const versions = new Map();
   let epoch = 0;
   let serial = 0;
+  function areaKey(app) {
+    return environmentConfig.storageKey(STORAGE_KEY, app && app.globalData.environment);
+  }
   function context(app) {
-    return JSON.stringify([app.globalData.env || '', app.globalData.user && app.globalData.user._id || '', app._sessionVersion || 0]);
+    return JSON.stringify([areaKey(app), app.globalData.env || '', app.globalData.user && app.globalData.user._id || '', app._sessionVersion || 0]);
+  }
+  function cacheEnv(app) {
+    return (app.globalData.environment === 'staging' ? 'test:' : '') + (app.globalData.env || '');
   }
   function key(app, kind, assetId) {
-    return JSON.stringify([app.globalData.env || '', app.globalData.user && app.globalData.user._id || '', kind, assetId || '']);
+    return JSON.stringify([cacheEnv(app), app.globalData.user && app.globalData.user._id || '', kind, assetId || '']);
   }
-  function read() {
+  function read(app) {
     try {
-      const value = wxApi.getStorageSync(STORAGE_KEY);
+      const value = wxApi.getStorageSync(areaKey(app));
       return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
     } catch (error) { return {}; }
   }
-  function write(entries) {
-    wxApi.setStorageSync(STORAGE_KEY, entries);
+  function write(app, entries) {
+    wxApi.setStorageSync(areaKey(app), entries);
   }
   function owned(path) {
     const root = wxApi.env && wxApi.env.USER_DATA_PATH;
@@ -30,25 +37,25 @@ function createCache(wxApi, client) {
     if (!owned(path)) return;
     try { wxApi.getFileSystemManager().unlinkSync(path); } catch (error) { /* already removed */ }
   }
-  function discard(cacheKey) {
+  function discard(app, cacheKey) {
     versions.set(cacheKey, (versions.get(cacheKey) || 0) + 1);
     requests.delete(cacheKey);
-    const entries = read();
+    const entries = read(app);
     if (entries[cacheKey]) removeFile(entries[cacheKey].path);
     delete entries[cacheKey];
-    try { write(entries); } catch (error) { /* storage unavailable */ }
+    try { write(app, entries); } catch (error) { /* storage unavailable */ }
   }
   function peek(app, kind, assetId) {
     const cacheKey = key(app, kind, assetId);
-    const item = read()[cacheKey];
+    const item = read(app)[cacheKey];
     if (!item) return null;
     const age = Date.now() - item.fetchedAt;
     if (!owned(item.path) || (kind === 'qr' && (!Number.isFinite(age) || age < 0 || age >= QR_TTL || (item.expiresAt && Date.now() >= Date.parse(item.expiresAt))))) {
-      discard(cacheKey);
+      discard(app, cacheKey);
       return null;
     }
     try { wxApi.getFileSystemManager().accessSync(item.path); }
-    catch (error) { discard(cacheKey); return null; }
+    catch (error) { discard(app, cacheKey); return null; }
     return { url: item.path, status: 'approved', available: true, qrCodeUrl: item.path, expiresAt: item.expiresAt || null };
   }
   function persist(url) {
@@ -70,7 +77,7 @@ function createCache(wxApi, client) {
   }
   function get(app, kind, assetId, options) {
     const cacheKey = key(app, kind, assetId);
-    if (options && options.force) discard(cacheKey);
+    if (options && options.force) discard(app, cacheKey);
     const hit = peek(app, kind, assetId);
     if (hit) return Promise.resolve(hit);
     if (requests.has(cacheKey)) return requests.get(cacheKey);
@@ -93,10 +100,10 @@ function createCache(wxApi, client) {
       const fetchedAt = Date.now();
       return persist(url).then(function (path) {
         if (!current()) { removeFile(path); assertCurrent(); }
-        const entries = read();
+        const entries = read(app);
         const old = entries[cacheKey];
         entries[cacheKey] = { path: path, fetchedAt: fetchedAt, expiresAt: data.expiresAt || null };
-        try { write(entries); }
+        try { write(app, entries); }
         catch (error) { removeFile(path); return data; }
         if (old && old.path !== path) removeFile(old.path);
         return kind === 'qr' ? { available: true, qrCodeUrl: path, expiresAt: data.expiresAt || null } : { status: 'approved', url: path };
@@ -112,23 +119,23 @@ function createCache(wxApi, client) {
     getAvatar: function (app, assetId, options) { return assetId ? get(app, 'avatar', assetId, options) : Promise.resolve({ url: '', status: 'empty' }); },
     peekFeedback: function (app) { return peek(app, 'qr'); },
     getFeedback: function (app, options) { return get(app, 'qr', '', options); },
-    discardAvatar: function (app, assetId) { discard(key(app, 'avatar', assetId)); },
-    discardFeedback: function (app) { discard(key(app, 'qr')); },
+    discardAvatar: function (app, assetId) { discard(app, key(app, 'avatar', assetId)); },
+    discardFeedback: function (app) { discard(app, key(app, 'qr')); },
     replaceAvatar: function (app, assetId) {
-      const prefix = [app.globalData.env || '', app.globalData.user && app.globalData.user._id || ''];
-      const keys = new Set(Object.keys(read()).concat(Array.from(requests.keys())));
+      const prefix = [cacheEnv(app), app.globalData.user && app.globalData.user._id || ''];
+      const keys = new Set(Object.keys(read(app)).concat(Array.from(requests.keys())));
       keys.forEach(function (cacheKey) {
         let parts;
         try { parts = JSON.parse(cacheKey); } catch (error) { return; }
-        if (parts[0] === prefix[0] && parts[1] === prefix[1] && parts[2] === 'avatar' && parts[3] !== assetId) discard(cacheKey);
+        if (parts[0] === prefix[0] && parts[1] === prefix[1] && parts[2] === 'avatar' && parts[3] !== assetId) discard(app, cacheKey);
       });
     },
-    clear: function () {
+    clear: function (app) {
       epoch += 1;
       requests.clear();
-      const entries = read();
+      const entries = read(app);
       Object.keys(entries).forEach(function (cacheKey) { removeFile(entries[cacheKey].path); });
-      try { wxApi.removeStorageSync(STORAGE_KEY); } catch (error) { /* storage unavailable */ }
+      try { wxApi.removeStorageSync(areaKey(app)); } catch (error) { /* storage unavailable */ }
     }
   };
 }

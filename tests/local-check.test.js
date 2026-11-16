@@ -170,8 +170,8 @@ test('发布预检复用本地构建入口且保留环境不匹配和生产不�
     }, extra);
     return spawnSync('bash', [path.join(f.root, 'deployment/preflight.sh')], { cwd: f.root, encoding: 'utf8', env });
   }
-  assert.equal(run().status, 0);
-  assert.equal(fs.readFileSync(checkLog, 'utf8').trim(), 'cloud1-fixture-staging|--build-admin');
+  assert.equal(run().status, 3);
+  assert.equal(fs.readFileSync(checkLog, 'utf8').trim(), '');
   assert.equal(fs.readFileSync(previewLog, 'utf8'), '');
   assert.equal(run({ TARGET_ENV_ID: 'cloud1-other' }).status, 3);
   assert.equal(fs.readFileSync(checkLog, 'utf8'), '');
@@ -181,6 +181,7 @@ test('发布预检复用本地构建入口且保留环境不匹配和生产不�
   assert.equal(production.status, 4, production.stdout + production.stderr);
   assert.match(production.stdout, /不允许跳过微信预览/);
   assert.equal(fs.readFileSync(previewLog, 'utf8'), '');
-  assert.equal(run({ SKIP_WECHAT_PREVIEW: '0', CHECK_EXIT: '21' }).status, 21);
+  assert.equal(run({ PREFLIGHT_MODE: 'production', TARGET_ENV_ID: 'cloud1-d5gs5yj4l283d9c6d', ALLOW_PRODUCTION: '1',
+    SKIP_WECHAT_PREVIEW: '0', CHECK_EXIT: '21' }).status, 21);
   assert.equal(fs.readFileSync(previewLog, 'utf8'), '');
 });

@@ -3,10 +3,14 @@ import cloudbase from '@cloudbase/js-sdk';
 const env = import.meta.env.VITE_CLOUDBASE_ENV;
 const functionName = import.meta.env.VITE_OPS_FUNCTION || 'youpuOpsApi';
 
-if (!env) throw new Error('缺少 VITE_CLOUDBASE_ENV，已阻止运营后台连接未知环境');
+const sharedTest = functionName === 'youpuOpsApiTest';
+if (!env || !['youpuOpsApi', 'youpuOpsApiTest'].includes(functionName) ||
+    (sharedTest && env !== 'cloud1-d5gs5yj4l283d9c6d')) {
+  throw new Error('运营后台云开发目标配置无效');
+}
 
-export const cloudbaseApp = cloudbase.init({ env });
-export const auth = cloudbaseApp.auth();
+export const cloudbaseApp = cloudbase.init(sharedTest ? { env, persistence: 'none' } : { env });
+export const auth = sharedTest ? cloudbaseApp.auth({ persistence: 'none' }) : cloudbaseApp.auth();
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -87,8 +91,8 @@ export async function signOut(): Promise<void> {
 }
 
 export async function hasLoginState(): Promise<boolean> {
-  const state = await auth.getLoginState();
-  return Boolean(state);
+  const { data, error } = await auth.getSession();
+  return !error && Boolean(data?.session) && !data?.session?.user?.is_anonymous;
 }
 
 export async function callOps<T>(action: string, data: Record<string, unknown> = {}): Promise<T> {

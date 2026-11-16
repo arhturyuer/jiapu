@@ -62,7 +62,8 @@ test('现行部署文档中的活动函数和 schema 对齐部署验证及初始
   const manifest = JSON.parse(read('deployment/cloudbaserc.example.json'));
   const doc = read('docs/有谱开发部署说明.md');
   for (const fn of manifest.functions) {
-    const row = doc.split('\n').find(function (line) { return line.startsWith('|') && line.includes('`' + fn.name + '`') && /\d+ 秒/.test(line); });
+    const currentName = fn.name === 'youpuPaymentNotify' ? 'youpuPaymentNotifyV2' : fn.name;
+    const row = doc.split('\n').find(function (line) { return line.startsWith('|') && line.includes('`' + currentName + '`') && /\d+ 秒/.test(line); });
     assert.ok(row, '部署说明缺少 ' + fn.name);
     assert.ok(row.includes(fn.timeout + ' 秒') && row.includes(fn.memorySize + ' MB'), fn.name + ' 规格失配');
   }

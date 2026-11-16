@@ -36,8 +36,8 @@ function run(command, commandArgs, cwd = root) {
 
 try {
   const files = workspaceFiles(root);
-  console.log('检查自有 JS/MJS 语法（排除依赖、本地配置和构建产物）');
-  for (const file of files.filter(function (file) { return /\.(js|mjs)$/.test(file); })) {
+  console.log('检查自有 JS/MJS/CJS 语法（排除依赖、本地配置和构建产物）');
+  for (const file of files.filter(function (file) { return /\.(js|mjs|cjs)$/.test(file); })) {
     run(node, ['--check', resolve(root, file)]);
   }
   run(node, [resolve(root, 'scripts/check-docs.mjs')]);

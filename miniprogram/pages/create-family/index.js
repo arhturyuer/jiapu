@@ -1,3 +1,4 @@
+const environmentConfig = require('../../config/env');
 const launchAd = require('../../utils/launch-ad');
 const app = getApp();
 const api = require('../../utils/api');
@@ -120,7 +121,7 @@ Page(launchAd.wrap({
       if (self.data.source !== 'example') {
         wx.setStorageSync('youpu_new_family_tour_' + data.family._id, true);
       }
-      wx.setStorageSync('youpu_pending_view', { mode: 'full', personId: '' });
+      wx.setStorageSync(environmentConfig.storageKey('youpu_pending_view', app.globalData && app.globalData.environment), { mode: 'full', personId: '' });
       wx.showToast({ title: '家谱创建好了', icon: 'success' });
       setTimeout(function () {
         wx.switchTab({ url: '/pages/tree/index' });

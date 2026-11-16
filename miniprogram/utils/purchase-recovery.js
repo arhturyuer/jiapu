@@ -3,7 +3,7 @@ const environment = require('../config/env');
 function scope(app) {
   const runtime = environment.resolveRuntimeEnvironment(typeof wx === 'undefined' ? null : wx);
   const user = app.globalData && app.globalData.user;
-  return runtime.environment.cloudEnv + ':' + (user && user._id || '');
+  return (runtime.active === 'staging' ? 'test:' : '') + runtime.environment.cloudEnv + ':' + (user && user._id || '');
 }
 function key(context) { return 'youpu_purchase:' + context.scope + ':' + context.familyId; }
 function readAll(app, familyId) {

@@ -218,13 +218,14 @@ function operatorIdentity(context) {
 
 async function verifiedOperatorIdentity(context) {
   const platformIdentity = operatorIdentity(context);
-  if (platformIdentity) return platformIdentity;
+  if (platformIdentity && !cloud.sharedTest) return platformIdentity;
 
   const accessToken = cleanText(context && context.youpuAccessToken, 8192);
   assert(accessToken, 'UNAUTHENTICATED', '请先登录运营后台');
 
   const envId = cleanText(
-    process.env.TCB_ENV || process.env.SCF_NAMESPACE || (context && context.namespace),
+    cloud.sharedTest ? cloud.DYNAMIC_CURRENT_ENV :
+      process.env.TCB_ENV || process.env.SCF_NAMESPACE || (context && context.namespace),
     64
   );
   assert(/^[A-Za-z0-9-]{3,64}$/.test(envId), 'AUTH_SERVICE_UNAVAILABLE', '暂时无法校验登录状态，请稍后重试');

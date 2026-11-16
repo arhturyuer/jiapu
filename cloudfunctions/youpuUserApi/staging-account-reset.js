@@ -1,21 +1,22 @@
 const { AsyncLocalStorage } = require('node:async_hooks');
 const { effectiveFamilyRole } = require('./domain');
 
-// This namespace exists only in an explicitly enabled, independent staging
+// This namespace exists only in an explicitly enabled staging
 // deployment. Production keeps the original deterministic user IDs.
 const PRODUCTION_ENV_ID = 'cloud1-d5gs5yj4l283d9c6d';
 const identity = new AsyncLocalStorage();
 
 function createService(options) {
-  const { db, command, assert, hash, randomToken, listAll } = options;
+  const { db, command, assert, hash, randomToken, listAll, sharedTest } = options;
   function usesTestIdentity(context) {
+    if (sharedTest) return sharedTest.isTester(context);
     const target = process.env.STAGING_ACCOUNT_RESET_ENV || '';
     const actual = process.env.TCB_ENV || process.env.SCF_NAMESPACE || context.ENV || '';
     return Boolean(target) &&
       target !== PRODUCTION_ENV_ID && actual === target && context.ENV === target;
   }
   function enabled(context) {
-    return usesTestIdentity(context) && process.env.STAGING_ACCOUNT_RESET_ENABLED === '1';
+    return usesTestIdentity(context) && (Boolean(sharedTest) || process.env.STAGING_ACCOUNT_RESET_ENABLED === '1');
   }
   function assertAllowed(context, event) {
     assert(enabled(context) && event.envVersion === 'develop', 'TEST_RESET_UNAVAILABLE', '此功能仅限测试环境开发版');

@@ -460,7 +460,8 @@ test('小程序按官方运行时版本路由环境，开发版连接 staging、
   assert.equal(environment.resolveRuntimeEnvironment({
     getAccountInfoSync: function () { return { miniProgram: { envVersion: 'release' } }; }
   }).active, 'production');
-  assert.notEqual(environment.environments.staging.cloudEnv, environment.environments.production.cloudEnv);
+  assert.equal(environment.environments.staging.cloudEnv, environment.environments.production.cloudEnv);
+  assert.notEqual(environment.environments.staging.userApi, environment.environments.production.userApi);
   assert.ok(environment.environments.production.cloudEnv);
   assert.equal(legal.registrationVerified, true);
   assert.doesNotMatch(legal.operatorName, /^(运营者|有谱小程序运营者|待填写|测试主体|示例主体)$/);
@@ -472,7 +473,7 @@ test('小程序按官方运行时版本路由环境，开发版连接 staging、
   assert.match(config, /miniProgram\.envVersion/);
   assert.match(config, /runtimeVersion === 'trial' \|\| runtimeVersion === 'release'/);
   assert.match(upload, /\{staging\|production\}/);
-  assert.match(upload, /EXPECTED_RUNTIMES=\("trial" "release"\)/);
+  assert.match(upload, /"trial","production","youpuUserApi"/);
   assert.match(upload, /开发版连接 staging，体验版\/正式版连接 production/);
   assert.ok(indexes.indexes.example_templates.some(function (index) { return index.name === 'slug_unique' && index.unique; }));
   assert.ok(indexes.indexes.example_template_versions.some(function (index) { return index.name === 'template_version_unique' && index.unique; }));

@@ -1,93 +1,46 @@
-# 独立 Staging 环境建立与长期使用
+# CloudBase 共享测试区运行手册
 
-> 文档状态：现行规范。以下为仓库目标契约，不是本轮云端盘点。入口见[文档索引](../docs/文档索引.md)。
+## 目标与访问
 
-## 环境目标契约
+同一环境 `cloud1-d5gs5yj4l283d9c6d` 同时承载测试和生产。开发版及未知版本调用 `youpuUserApiTest`，体验版和正式版调用 `youpuUserApi`。新版不依赖 `env.local.js`，测试函数失败时仍只使用测试函数。
 
-| 项目 | 仓库约定值 |
-| --- | --- |
-| 生产环境 ID | `cloud1-d5gs5yj4l283d9c6d` |
-| 小程序运行时路由 | `develop` → staging；`trial` / `release` → production |
-| 用户 API / 运营 API / 定时任务 / 支付通知 | `youpuUserApi` / `youpuOpsApi` / `youpuJobs` / production：`youpuPaymentNotifyV2`（staging：`youpuPaymentNotify`） |
-| 数据访问 | 客户端不得直连数据库；集合基线为 `ADMINONLY` |
-| 存储基线 | 个人套餐为 `PRIVATE`；业务仅返回审核通过的临时链接 |
+共享测试区资源为 `youpuUserApiTest`、`youpuOpsApiTest`、`youpuJobsTest`、`test_` 集合、`youpu-test/` 文件以及 `/youpu-test/` 后台。同环境共享配额、身份服务和管理权限。测试账号需匹配微信 AppID 和 OpenID 哈希名单。后台使用专用 CloudBase Auth UID 登录，运营角色记录保存在 `test_operators`。在开发者工具导入仓库根目录即可编译。
 
-staging 操作不读取、不导出、不复制、不清空生产数据；生产 ID 被固化为 staging 写入命令的拒绝目标。
+## 首次初始化
 
-## CloudBase 控制台最少操作
-
-1. 在与生产相同账号下新建一个云开发环境，名称建议 `youpu-staging`；创建后记录**新**环境 ID、数据库实例 ID 和默认存储桶名称。不要选择导入、恢复、迁移或复制生产数据库/存储。
-2. 切换到新环境，在“登录授权 / 身份认证”只开启运营后台需要的邮箱密码登录；为 staging 单独创建一个运营测试账号。不要复用生产账号密码、`BOOTSTRAP_SECRET`、第三方密钥或真实用户数据。
-3. 为 `youpuJobs` 准备一个新的 staging 专用 `BOOTSTRAP_SECRET`，生成清单时同一随机值也作为用于 user API → jobs 及 jobs 断点继续的 `JOB_DISPATCH_SECRET`，但两边变量职责独立。四个函数的 Nodejs20.19、内存、超时和唯一的每日保留触发器由部署清单配置；家庭备份保留 `youpuJobs` 的 900 秒任务超时。确认 user API 和 jobs 的运行角色允许异步调用同环境 `youpuJobs`；两端配置 `JOB_FUNCTION_NAMESPACE` 为独立 staging ID。初次 bootstrap 后轮换时必须同时更新两端派发密钥。
-4. 在微信公众平台的“虚拟支付”沙箱中配置三个 SKU，并准备沙箱 OfferID、AppKey、应用凭据和独立的内部调用密钥；不要使用 production 域名、OfferID 或 AppKey。函数部署完成后，在云开发控制台“设置 → 其他设置 → 消息推送”中，将 `event/xpay_goods_deliver_notify` 与 `event/xpay_refund_notify` 分别绑定到 staging 的 `youpuPaymentNotify`。平台会直接向该函数投递 JSON；不配置 HTTP 通知 URL、消息 Token 或 AESKey。
-5. 在新环境配置静态托管并部署 `admin/dist`；测试图片审核时为新环境配置 `security.mediaCheckAsync` 回调到 `youpuJobs`。不要设置整个 `staging/` 对象前缀的 24 小时删除规则：审核通过图片也保留在该路径，详见[存储边界](../docs/有谱开发部署说明.md#5-索引与安全规则)。
-
-AI 通过脚本完成获授权 staging 的函数、集合、索引、规则和后台交付，并执行回读；平台专属操作由人工配合。消息绑定可能影响其他环境，切换前须确认现有目标和待确认订单；若会更改 production 绑定，必须有当前请求明确授权。
-
-## 本地首次配置
-
-### 已有 staging，仅启动小程序
-
-首次克隆没有被 Git 忽略的 `miniprogram/config/env.local.js`。已有独立测试环境且只需小程序开发时执行：
+1. 先通过本地检查和两套后台构建，保存切换前可用的开发版构建及测试环境配置。确认 CloudBase 函数默认拒绝，存储为 `PRIVATE` 或具备禁止客户端直读的 `CUSTOM` 基线。首轮只初始化空测试集合和虚构验收资料。
+2. 在受控本机环境设置 `SHARED_STAGING_OPERATOR_UID`（独立测试运营账号），以及 `SHARED_STAGING_BOOTSTRAP_SECRET` 和 `SHARED_STAGING_JOB_SECRET`（各自生成 32 随机字节，以小写十六进制表示）。用 `SHARED_STAGING_OPENID_HASHES` 提供测试账号名单，格式为逗号分隔的 OpenID SHA-256 小写十六进制。名单为空时可初始化基础资源，测试用户入口拒绝所有登录。取得名单后按白名单入口定向更新 `youpuUserApiTest`。账号、密钥和明文 OpenID 不进入提交、命令输出或交接记录。
+3. 取得当前请求明确的 `production` 授权后运行以下命令。入口执行原生产预检，包括微信预览。启动部署前报告目标，运行期间避免并行改动共享安全规则。
 
 ```bash
-DEPLOYMENT_TARGET=staging STAGING_ENV_ID=<独立staging环境ID> node deployment/configure-miniprogram.mjs
+DEPLOYMENT_TARGET=production ALLOW_PRODUCTION=1 ALLOW_PRODUCTION_CHANGE=1   TARGET_ENV_ID=cloud1-d5gs5yj4l283d9c6d node deployment/deploy-shared-staging.mjs initialize
 ```
 
-脚本沿用目标护栏并额外限定 staging，只生成本机小程序配置，不访问云端、不生成部署清单，也不要求支付或部署密钥。缺少 ID、生产 ID 或占位值均拒绝写入；不会自动建立云端环境。随后在开发者工具中重新编译。若仍报告 `module 'config/env.local.js' is not defined`，确认开发者工具打开的是当前仓库根目录及文件已经生成，再清除编译缓存并重新编译；后续的页面未注册需在配置错误解决后复验。
+入口按测试函数、集合创建、集合权限、索引、测试配置与初始运营角色、增量共享规则、生产函数回读和测试后台的顺序执行。测试任务复用锁定的 Linux x64 包，每分钟从测试集合领取一个待办任务，03:30 执行定时维护。生产任务继续走原有异步派发。测试函数不配置专用 SCF 调用角色。验收时验证微信 OpenAPI 权限、测试定时器及生产支付和审核回调绑定。测试用户函数只需 `security.msgSecCheck` 和 `wxacode.getUnlimited`，测试任务无需微信消息权限。
 
-`app.json.permission` 不声明 `scope.camera`、`scope.writePhotosAlbum`；拍照选图和保存相册仍由现有运行时 API、原生权限和隐私校验处理，微信公众平台隐私声明仍需人工维护。
-
-若本机 `miniprogram/app.json` 存在、`project.config.json` 的 `miniprogramRoot` 为 `miniprogram/`，工具却报“在项目根目录未找到 app.json”，可使用“项目 → 重新打开此项目”刷新工具状态后复验；不要为消除缓存报错把 app.json 复制到仓库根目录或改变源码根目录。
-
-### 完整环境建立与部署
+## 日常部署与验收
 
 ```bash
-cp deployment/staging.local.env.example deployment/staging.local.env
+export DEPLOYMENT_TARGET=shared-staging TARGET_ENV_ID=cloud1-d5gs5yj4l283d9c6d
+node deployment/deploy-shared-staging.mjs plan
+node deployment/deploy-shared-staging.mjs function youpuUserApiTest
+node deployment/deploy-shared-staging.mjs indexes
+node deployment/deploy-shared-staging.mjs hosting
+node deployment/deploy-shared-staging.mjs verify
 ```
 
-只在 `deployment/staging.local.env` 中填入步骤 1 的环境值、staging 专用 `STAGING_BOOTSTRAP_SECRET`，以及步骤 4 的 `STAGING_VP_*` 沙箱变量（包括 `STAGING_VP_INTERNAL_NOTIFY_SECRET`）。该文件和生成的 `miniprogram/config/env.local.js` 都被 Git 忽略；部署日志不会打印变量值。`STAGING_PAYMENT_MODE` 必须固定为 `sandbox`。个人套餐若不支持 `CUSTOM` 存储规则，则明确设置 `STAGING_ALLOW_PERSONAL_PRIVATE_STORAGE=1`，脚本会回读并确认仍为 `PRIVATE`，绝不会回退为公开权限。
+按改动选择部署项。 `plan` 只列出本地白名单。 `verify` 回读测试函数配置、集合权限、索引及共享规则。新增集合或调整环境级规则需按首次初始化的授权门槛办理。可通过 `TCB_BIN` 指定已登录的 CloudBase CLI。
 
-```bash
-./deployment/staging-preflight.sh
-./deployment/deploy-staging.sh all
-```
+微信云调用返回 `-604101` 时，使用 `node deployment/deploy-shared-staging.mjs wechat-openapi` 为 `youpuUserApiTest` 应用包内权限。可通过 `WECHAT_IDE_BIN` 指定已登录的开发者工具。开发者工具要求在本机确认这次测试函数部署。完成后回读函数配置，并从开发版验证文本审核与小程序码。
 
-`all` 已包含 bootstrap，无需机械重复执行；bootstrap 幂等创建缺失集合并写入 schema，不导入、复制或清空业务数据。若需要 staging 运营后台，先在 staging 创建单独的 Auth 用户，把其 UID 作为 `STAGING_INITIAL_OPERATOR_AUTH_UID` 写入本地文件，再运行 bootstrap（或在该账号创建后重跑 bootstrap）。详细请求体见 [开发部署说明](../docs/有谱开发部署说明.md#4-数据初始化)。随后再次执行：
+首个测试账号也可由同 AppID 的开发者工具会话登记。部署时仅在名单为空时设置 `SHARED_STAGING_ENROLLMENT_TOKEN_HASH` 和 `SHARED_STAGING_ENROLLMENT_EXPIRES_AT`，分别为临时随机令牌的 SHA-256 哈希和最长 30 分钟的毫秒时间戳。开发者工具以令牌调用测试用户函数的 `auth.testEnrollment`，函数仅返回当前可信身份的 OpenID 哈希。将返回值写入本机名单，移除限时配置后定向更新测试用户函数，再验证登录。
 
-```bash
-./deployment/deploy-staging.sh verify
-```
+开发版使用虚构账号验证登录、创建和编辑家谱、私有图片上传与后台人工审核、复制及 PDF/备份任务、模拟支付与退款、测试账号重置。检查同一微信账号、家谱 ID 或资产 ID 在两个区不会串用缓存。确认未获准账号不能调用测试用户 API，非测试运营账号不能登录测试后台，客户端不能直调测试任务，测试函数不能读取生产集合或签名生产文件。生产入口只执行获授权的配置核验和兼容冒烟。详情见[发布验收清单](../docs/发布验收清单.md)。
 
-日常按改动选择 `functions/indexes/security/hosting` 并执行 `verify`；`bootstrap` 仅在需要初始化时执行。`verify` 检查函数运行配置，索引/规则由各应用脚本回读，后台和平台事件还需要对应冒烟验收。
+## 停用与回退
 
-## 护栏与日常命令
-
-- **固定执行规则**：未在当前请求中明确写出 `production`、`生产发布` 或 `部署生产` 的任何开发、部署、联调、预览与验收，均视为 staging。"部署"、"上线"、"发布"、"验收通过"不构成生产授权；生产操作必须获得当前请求的明确授权，并满足生产发布手册和脚本确认条件。
-- `staging-preflight.sh` 只有在本地生成的配置为 `staging` 且环境 ID 等于 `STAGING_ENV_ID` 时才会继续。
-- `deploy-staging.sh`、`uploadCloudFunction.sh`、索引/安全规则/云端验证脚本都要求 `DEPLOYMENT_TARGET=staging` 和 `STAGING_ENV_ID` 一致；目标是生产 ID、占位 ID 或不一致 ID 时立即失败。
-- `deploy-staging.sh functions` 部署清单中的四个云函数，其中支付通知使用 `youpuPaymentNotify`；消息推送绑定必须由云开发控制台人工完成。每个 `event/xpay_goods_deliver_notify`、`event/xpay_refund_notify` 组合一次只能绑定一个环境/函数，因此必须先完成 staging 验收、处理完待确认订单，再切换至 production；不要创建或恢复 HTTP 支付路由。
-- `deploy-staging.sh hosting` 会以 `VITE_CLOUDBASE_ENV=STAGING_ENV_ID` 构建运营后台并部署到该 staging 的静态托管；不要把 staging `dist` 上传至生产静态托管。
-- 生产变更必须另行显式使用 `DEPLOYMENT_TARGET=production`、生产 ID 和 `ALLOW_PRODUCTION_CHANGE=1`；staging 命令不能借此写入生产。
-小程序使用微信官方 `miniProgram.envVersion` 自动路由：开发版（`develop`）使用 staging，体验版/正式版（`trial` / `release`）使用 production，未知值降级 staging。`./deployment/upload-miniprogram.sh {staging|production} <版本号>` 会验证最新版本记录与上传版本一致，并使用其更新摘要作为上传描述。不得删除配置后依赖默认 production，也不要通过修改受版本控制的 `env.js` 切换环境。
-
-长期测试仅使用虚构姓名、测试图片和 staging 测试账号；不得从生产导出并导入个人资料或家谱数据。需要验证恢复流程时，先在 staging 自己创建的测试数据上演练。
+新测试区验收后，停止使用旧环境 `youpu-staging-d5gotkqu50aa9bd5e` 的日常部署和测试入口，保留旧资源与数据供回退。旧独立环境和原脚本仅配合切换前版本用于回退。共享测试区故障时可定向恢复上一份测试函数或后台产物。需恢复旧开发版路由时，使用切换前构建或检出，并按原独立 staging 护栏复验。
 
 ### 单人管理与只读转发
 
-- 先核对实际 staging 函数列表及客户端调用权限。存在可调用的 `familyFunctions` 时，须验证其写入权限同样受限后才切换。先部署并回读兼容的 `youpuUserApi` 和 `youpuJobs`，确认旧客户端无法发出协作邀请或增设管理员。
-- 从仓库根目录在受控终端加载 `deployment/staging.local.env` 后执行预演。预演列出扫描数量和需要确认管理者的家谱。确认目标及预演结果后执行应用，并再次预演核对例外。迁移可从头重跑，每份已完成家谱保留已选管理者。只更新归属与角色，原人物、关系、旧分享卡及待审核申请保留。
-
-  ```bash
-  set -a
-  source deployment/staging.local.env
-  set +a
-  export DEPLOYMENT_TARGET=staging
-  node deployment/migrate-family-ownership.mjs "$STAGING_ENV_ID" --dry-run
-  node deployment/migrate-family-ownership.mjs "$STAGING_ENV_ID" --apply
-  ```
-
-- 无法确定家谱管理者时列入受控交接，先确认人选再恢复写入。迁移顺带更新未被运营编辑的默认转发指南，运营自定义稿件通过后台单独核对。回滚须保留阻断新增协作的兼容逻辑与已写入的唯一管理权。
-- 验收入口为 staging 小程序 `develop` 家谱页、家庭页、人物操作及转发落地页。用虚构家谱分别验证管理者、原协作者和新查看者，检查全谱与人物转发、原始卡片限制、保存和退出、历史审批及并发转让。最后清理该次验收的虚构数据。
-
-家庭会员的 staging 验收步骤见 [家庭会员 staging 验收手册](../docs/家庭会员staging验收手册.md)。
+共享测试区使用虚构家谱验证管理员和新查看者的家谱权限、全谱与人物转发、保存与退出、历史审批及并发修改。旧独立环境的角色迁移证据留在[原交接](../docs/releases/家谱单人管理与只读转发-交接-2026-11-09.md)。新测试区从空集合初始化。

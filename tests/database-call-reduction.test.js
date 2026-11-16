@@ -215,7 +215,7 @@ test('升级时旧家谱选择在身份及服务端列表确认后恢复，其�
   const h = clients();
   h.db.put('families', 'f2', { name: '虚构第二谱', status: 'active' });
   h.db.put('family_memberships', 'fm_' + crypto.createHash('sha256').update('f2:fixture-actor').digest('hex').slice(0, 32), { familyId: 'f2', userId, status: 'active', role: 'admin' });
-  h.storage.set('youpu_user', { _id: userId, status: 'active' }); h.storage.set('youpu_current_family', { _id: 'f2', name: '旧名称' });
+  h.storage.set('youpu_test_user', { _id: userId, status: 'active' }); h.storage.set('youpu_test_current_family', { _id: 'f2', name: '旧名称' });
   const client = h.build(); client.app.restoreLocalState(); assert.equal(client.app.getCurrentFamily(), null);
   await client.app.loadFamilies(); assert.equal(client.app.getCurrentFamily()._id, 'f2'); assert.equal(client.app.getCurrentFamily().name, '虚构第二谱');
   const nextId = h.switchActor('other-account'); const next = h.build(); next.app.restoreLocalState(); await next.app.loadFamilies();

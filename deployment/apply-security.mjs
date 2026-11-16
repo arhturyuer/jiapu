@@ -3,6 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { mergeTestFunctionRules, mergeTestStorageRule, parseRule, testFunctionRules } from './shared-staging/rules.mjs';
 import { assertDeploymentTarget } from './target-guard.mjs';
 
 const envId = process.argv[2];
@@ -144,7 +145,14 @@ for (const collection of collections) {
 }
 console.log('数据库权限已校验：' + collections.length + ' 个集合均为 ADMINONLY');
 
-const functionRules = readRule(functionRulesFile);
+let functionRules = readRule(functionRulesFile);
+const production = process.env.DEPLOYMENT_TARGET === 'production';
+const currentFunctions = production ? parseRule(describe('function')[0]?.SecurityRule) : null;
+const sharedInitialized = currentFunctions && Object.keys(testFunctionRules).some(name => Object.hasOwn(currentFunctions, name));
+if (sharedInitialized) {
+  mergeTestFunctionRules(currentFunctions);
+  functionRules = mergeTestFunctionRules(functionRules);
+}
 applyPermission({
   EnvId: envId,
   ResourceType: 'function',
@@ -158,7 +166,8 @@ if (!functionPermission || functionPermission.Permission !== 'CUSTOM' ||
 }
 console.log('云函数安全规则已校验：用户接口需登录，后台任务禁止客户端调用');
 
-const storageRules = readRule('deployment/security/storage-private-staging.json');
+const baselineStorage = readRule('deployment/security/storage-private-staging.json');
+const storageRules = sharedInitialized ? mergeTestStorageRule(baselineStorage) : baselineStorage;
 let customStorageApplied = false;
 try {
   callCli([

@@ -9,12 +9,12 @@ function check(value, code, message) { if (!value) throw Object.assign(new Error
 function load(overrides = {}) {
   const context = {
     getOpenid: () => 'actor', requireActiveUser: async () => ({ _id: 'actor' }), cleanText: value => String(value || ''), idempotencyId: (actor, type, id) => id,
-    assert: check, commerce, ACTIVE_ROLES: ['admin', 'member', 'viewer'],
+    assert: check, cloud: {}, commerce, ACTIVE_ROLES: ['admin', 'member', 'viewer'],
     maybeGet: async () => null, mustGet: async () => { throw new Error('unexpected read'); }, requireMembership: async () => ({ family: { _id: 'A', name: '测试家谱' } }),
     code2Session: async () => ({ sessionKey: 'fake' }), process: { env: { PAYMENT_MODE: 'sandbox', VP_OFFER_ID: 'fake-offer', VP_APP_KEY: 'fake-key' } },
     listAll: async () => [], createTradeNumber: () => 'new-order', db: {}, _: { in: value => value, gte: value => value }, mutate: async () => { throw new Error('unexpected mutation'); }, ...overrides
   };
-  vm.runInNewContext(extract('function publicOrder(', 'async function membershipCatalog(') + '\n' + extract('async function paymentCreateOrder(', 'async function fulfillOrderTransaction(') + '\n' + extract('async function paymentListMine(', 'function publicActivity(') + '\n' + extract('async function paymentReconcileNow(', 'async function paymentListMine('), context);
+  vm.runInNewContext(extract('function paymentMode(', 'function publicOrder(') + '\n' + extract('function publicOrder(', 'async function membershipCatalog(') + '\n' + extract('async function paymentCreateOrder(', 'async function fulfillOrderTransaction(') + '\n' + extract('async function paymentListMine(', 'function publicActivity(') + '\n' + extract('async function paymentReconcileNow(', 'async function paymentListMine('), context);
   return context;
 }
 function record(status = 'pending') { return { _id: 'existing-order', payerUserId: 'actor', familyId: 'A', productId: 'youpu_vip_365d', status, priceCents: 9800 }; }

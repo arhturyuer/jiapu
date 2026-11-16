@@ -34,7 +34,7 @@ function client(options = {}) {
         if (type === 'change.pendingCount') return Promise.resolve({ count: 3 });
         return Promise.resolve({ recorded: true });
       } };
-      if (name === './config/env') return { active: 'staging', environments: { staging: { cloudEnv: 'fixture' } } };
+      if (name === './config/env') return { ...require('../miniprogram/config/env'), active: 'staging', environments: { staging: { cloudEnv: 'fixture' } } };
       return {};
     }
   };

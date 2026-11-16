@@ -322,7 +322,7 @@ test('家庭页切换家谱后留在当前页并复用看板缓存', async funct
   assert.equal(members.data.showFamilySheet, false);
   assert.equal(refreshOptions, undefined);
   assert.deepEqual(invalidations, []);
-  assert.deepEqual(stored, [['youpu_pending_view', { mode: 'full', personId: '' }]]);
+  assert.deepEqual(stored, [['youpu_test_pending_view', { mode: 'full', personId: '' }]]);
   global.wx = previousWx;
 });
 

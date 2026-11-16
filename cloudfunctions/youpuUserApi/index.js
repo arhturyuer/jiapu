@@ -254,7 +254,7 @@ async function inspectPrivateUpload(fileId) {
   return { url: url, size: size };
 }
 
-const testAccounts = stagingAccountReset.createService({ db, command: _, assert, hash, randomToken, listAll });
+const testAccounts = stagingAccountReset.createService({ db, sharedTest: cloud.sharedTest, command: _, assert, hash, randomToken, listAll });
 const guidesService = guidesModule.createService({ db, cloud, assert });
 const growthService = growthModule.createService({ db, assert, getContext: () => cloud.getWXContext() || {}, actorId: userId,
   isTest: context => testAccounts.usesTestIdentity(context),
@@ -287,6 +287,7 @@ function userId(openid) {
 }
 
 function notificationTemplateIds() {
+  if (cloud.sharedTest) return {};
   const join = cleanText(process.env.NOTIFY_JOIN_TEMPLATE_ID, 128);
   const review = cleanText(process.env.NOTIFY_REVIEW_TEMPLATE_ID, 128);
   const key = /^thing\d+$/;
@@ -2613,7 +2614,7 @@ async function inviteGetMiniCode(event) {
   const user = await requireActiveUser(openid);
   const invitationId = cleanText(event.invitationId, 80);
   const token = cleanText(event.token, 200);
-  const envVersion = cleanText(event.envVersion, 20);
+  const envVersion = cloud.sharedTest ? 'develop' : cleanText(event.envVersion, 20);
   assert(invitationId && token, 'INVALID_INVITATION', '邀请内容不完整，请重新生成图片');
   assert(['develop', 'trial', 'release'].includes(envVersion), 'INVALID_ENV_VERSION', '小程序版本信息无效');
   const invitation = await mustGet(db, 'invitations', invitationId, 'INVITE_NOT_FOUND', '邀请不存在');
@@ -2936,7 +2937,8 @@ async function mediaPrepare(event) {
   if (event.familyId) await requireMembership(event.familyId, ['admin'], db, openid);
   return mutate('media.prepare', event, openid, async function (transaction) {
     const assetId = 'ma_' + randomToken(24);
-    const cloudPath = ['staging', user._id, assetId + '.' + extension].join('/');
+    const uploadPath = ['staging', user._id, assetId + '.' + extension].join('/');
+    const cloudPath = cloud.sharedTest ? cloud.sharedTest.path(uploadPath) : uploadPath;
     await transaction.collection('media_assets').doc(assetId).set({
       data: {
         cloudPath: cloudPath,
@@ -2986,12 +2988,15 @@ async function mediaComplete(event) {
   assert(size <= 5 * 1024 * 1024, 'MEDIA_TOO_LARGE', '图片不能超过 5MB');
   // Capture the selected mode on the asset so later toggles never reinterpret
   // an upload that is already waiting for its asynchronous callback.
-  const moderationMode = await imageModerationMode();
+  const moderationMode = cloud.sharedTest ? 'strict' : await imageModerationMode();
   const reviewMode = moderationMode === 'review';
   let moderationStatus = reviewMode ? 'approved' : 'review';
   let traceId = '';
   let machineDecision = 'unavailable';
-  if (process.env.CONTENT_MODERATION_MODE === 'off') {
+  if (cloud.sharedTest) {
+    // The test operator reviews uploads without submitting a WeChat callback.
+    machineDecision = 'skipped';
+  } else if (process.env.CONTENT_MODERATION_MODE === 'off') {
     if (!reviewMode) moderationStatus = 'approved';
     machineDecision = 'skipped';
   } else {
@@ -3210,7 +3215,7 @@ async function examplesGetMiniCode(event) {
   const openid = getOpenid();
   await requireActiveUser(openid);
   const slug = cleanText(event.slug, 80);
-  const envVersion = cleanText(event.envVersion, 20);
+  const envVersion = cloud.sharedTest ? 'develop' : cleanText(event.envVersion, 20);
   const viewMode = event.viewMode === 'perspective' ? 'perspective' : 'full';
   const viewPersonId = viewMode === 'perspective' ? cleanText(event.viewPersonId, 80) : '';
   assert(slug, 'EXAMPLE_SLUG_REQUIRED', '缺少示例家谱信息');
@@ -3268,7 +3273,7 @@ async function examplesResolvePoster(event, publicRead) {
 }
 
 function paymentMode() {
-  return commerce.paymentProfile(process.env.PAYMENT_MODE).mode;
+  return cloud.sharedTest ? 'mock' : commerce.paymentProfile(process.env.PAYMENT_MODE).mode;
 }
 
 function publicOrder(order) {
@@ -3465,7 +3470,7 @@ async function paymentCreateOrder(event) {
   assert(item, 'PAYMENT_PRODUCT_INVALID', '所选会员商品不存在或已下架');
   const currentMembership = commerce.entitlementFromFamily(access.family);
   assert(!currentMembership.lifetime, 'MEMBERSHIP_ALREADY_LIFETIME', '这份家谱已经是永久会员');
-  const profile = commerce.paymentProfile(process.env.PAYMENT_MODE);
+  const profile = commerce.paymentProfile(paymentMode());
   const session = profile.external ? await code2Session(event.loginCode, openid) : { sessionKey: 'staging-mock-session-key' };
   const monthStart = new Date();
   monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
@@ -3624,6 +3629,7 @@ async function paymentGetOrder(event) {
 }
 
 async function paymentReconcileNow(event) {
+  if (cloud.sharedTest) return { ...await paymentGetOrder(event), reconciled: false };
   const openid = getOpenid();
   const user = await requireActiveUser(openid);
   const orderId = cleanText(event.orderId, 40);

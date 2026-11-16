@@ -1,3 +1,4 @@
+const environmentConfig = require('../../config/env');
 const launchAd = require('../../utils/launch-ad');
 const api = require('../../utils/api');
 const app = getApp();
@@ -129,7 +130,7 @@ Page(launchAd.wrap({
       const family = (result.families || []).find(f => f._id === task.family._id && f.status === 'active');
       if (!family) throw Object.assign(new Error('copy unavailable'), { code: 'NO_FAMILY_ACCESS' });
       app.setCurrentFamily(family);
-      wx.setStorageSync('youpu_pending_view', { mode: 'full', personId: '' });
+      wx.setStorageSync(environmentConfig.storageKey('youpu_pending_view', app.globalData && app.globalData.environment), { mode: 'full', personId: '' });
       if (personId) wx.navigateTo({ url: '/pages/edit-member/index?id=' + encodeURIComponent(personId) });
       else wx.switchTab({ url: '/pages/tree/index' });
     }).catch(function (error) { if (self.valid(version)) wx.showToast({ title: api.userMessage(error, '新家谱打开失败，请重试'), icon: 'none' }); }).then(function () { if (self.valid(version)) self.setData({ opening: false }); });

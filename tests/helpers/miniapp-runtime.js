@@ -9,7 +9,7 @@ function miniapp(options) {
   class Clock extends Date { static now() { return now(); } }
   let app;
   const env = options.environment || 'fixture-staging';
-  const environment = { active: 'staging', environments: { staging: { cloudEnv: env } },
+  const environment = { ...require('../../miniprogram/config/env'), active: 'staging', environments: { staging: { cloudEnv: env } },
     resolveRuntimeEnvironment: () => ({ active: 'staging', runtimeVersion: 'develop', environment: { cloudEnv: env, userApi: 'fixture-api' } }) };
   const wx = { getAccountInfoSync: () => ({ miniProgram: { appId: 'fixture-app', envVersion: 'develop' } }),
     getStorageSync: key => storage.get(key), setStorageSync: (key, value) => storage.set(key, structuredClone(value)),

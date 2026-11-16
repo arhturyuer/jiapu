@@ -8,15 +8,12 @@ const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
 
-test('微信缺失本机模块时给出配置指引，配置执行错误继续原样拒绝', () => {
+test('微信开发版可以在无本机配置的检出中加载', () => {
   const source = fs.readFileSync(path.join(root, 'miniprogram/config/env.js'), 'utf8');
-  const load = error => vm.runInNewContext(source, {
-    module: { exports: {} }, require: () => { throw error; }
-  });
-  assert.throws(() => load(new Error("module 'config/env.local.js' is not defined, require args is './env.local'")), /缺少 staging 环境配置.*configure-miniprogram/);
-  for (const error of [new Error('配置执行失败'), new Error("module 'config/other.js' is not defined, require args is './other'")]) {
-    assert.throws(() => load(error), value => value === error);
-  }
+  const context = { module: { exports: {} }, require() { throw new Error('Unexpected local dependency'); } };
+  vm.runInNewContext(source, context);
+  assert.equal(context.module.exports.active, 'staging');
+  assert.equal(context.module.exports.environments.staging.userApi, 'youpuUserApiTest');
 });
 
 test('本地配置生成拒绝无效目标且不覆盖已有文件，合法 staging 不需要部署密钥', t => {

@@ -21,19 +21,7 @@ if [[ "${TARGET}" != "staging" && "${TARGET}" != "production" ]]; then
   exit 2
 fi
 
-"${NODE_BIN}" "${PROJECT_PATH}/deployment/configure-staging.mjs"
-if [[ "${TARGET}" == "staging" ]]; then
-  EXPECTED_RUNTIMES=("develop")
-else
-  EXPECTED_RUNTIMES=("trial" "release")
-fi
-for EXPECTED_RUNTIME in "${EXPECTED_RUNTIMES[@]}"; do
-  RESOLVED_ENV="$("${NODE_BIN}" -e "const c=require('${PROJECT_PATH}/miniprogram/config/env');console.log(c.resolveRuntimeEnvironment({getAccountInfoSync:()=>({miniProgram:{envVersion:'${EXPECTED_RUNTIME}'}})}).active)")"
-  if [[ "${RESOLVED_ENV}" != "${TARGET}" ]]; then
-    echo "已阻止上传：运行时 ${EXPECTED_RUNTIME} 会路由到 ${RESOLVED_ENV}，与上传目标 ${TARGET} 不一致。"
-    exit 3
-  fi
-done
+"${NODE_BIN}" -e 'const c=require(process.argv[1]); for (const [version, area, fn] of [["develop","staging","youpuUserApiTest"],["trial","production","youpuUserApi"],["release","production","youpuUserApi"]]) { const r=c.resolveRuntimeEnvironment({getAccountInfoSync:()=>({miniProgram:{envVersion:version}})}); if(r.active!==area||r.environment.cloudEnv!=="cloud1-d5gs5yj4l283d9c6d"||r.environment.userApi!==fn) throw new Error("小程序函数路由不符合上传要求"); }' "${PROJECT_PATH}/miniprogram/config/env"
 
 DESCRIPTION="$("${NODE_BIN}" "${PROJECT_PATH}/deployment/verify-release-note.mjs" "${VERSION}")"
 "${WECHAT_CLI}" upload --project "${PROJECT_PATH}" --version "${VERSION}" --desc "${DESCRIPTION}"

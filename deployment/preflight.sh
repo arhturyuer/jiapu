@@ -44,6 +44,7 @@ else
 fi
 ACTIVE_ENV="$("${NODE}" -e "const c=require('${PROJECT_PATH}/miniprogram/config/env'); const r=c.resolveRuntimeEnvironment({getAccountInfoSync:()=>({miniProgram:{envVersion:'${RUNTIME_VERSION}'}})}); console.log(r.active||'')")"
 CONFIGURED_ENV_ID="$("${NODE}" -e "const c=require('${PROJECT_PATH}/miniprogram/config/env'); const r=c.resolveRuntimeEnvironment({getAccountInfoSync:()=>({miniProgram:{envVersion:'${RUNTIME_VERSION}'}})}); console.log((r.environment||{}).cloudEnv||'')")"
+CONFIGURED_USER_API="$("${NODE}" -e "const c=require('${PROJECT_PATH}/miniprogram/config/env'); const r=c.resolveRuntimeEnvironment({getAccountInfoSync:()=>({miniProgram:{envVersion:'${RUNTIME_VERSION}'}})}); console.log((r.environment||{}).userApi||'')")"
 
 if [[ "${MODE}" == "production" ]]; then
   if [[ "${TARGET_ENV_ID}" != "${PRODUCTION_ENV_ID}" || "${ALLOW_PRODUCTION:-0}" != "1" ]]; then
@@ -51,7 +52,7 @@ if [[ "${MODE}" == "production" ]]; then
     exit 3
   fi
 
-  if [[ "${ACTIVE_ENV}" != "production" ]]; then
+  if [[ "${ACTIVE_ENV}" != "production" || "${CONFIGURED_USER_API}" != "youpuUserApi" ]]; then
     echo "正式预检要求小程序 release 运行时环境为 production，当前为 ${ACTIVE_ENV:-未配置}。"
     exit 3
   fi
@@ -59,6 +60,8 @@ if [[ "${MODE}" == "production" ]]; then
     echo "小程序当前环境 ${ACTIVE_ENV}/${CONFIGURED_ENV_ID:-未配置} 与 TARGET_ENV_ID 不一致。"
     exit 3
   fi
+
+  "${NODE}" -e 'const c=require(process.argv[1]); for (const [version, area, fn] of [["develop","staging","youpuUserApiTest"],["trial","production","youpuUserApi"],["release","production","youpuUserApi"]]) { const r=c.resolveRuntimeEnvironment({getAccountInfoSync:()=>({miniProgram:{envVersion:version}})}); if(r.active!==area||r.environment.cloudEnv!==process.argv[2]||r.environment.userApi!==fn) throw new Error("小程序函数路由不符合预检要求"); }' "${PROJECT_PATH}/miniprogram/config/env" "${TARGET_ENV_ID}"
 
   OPERATOR_NAME="$("${NODE}" -e "console.log(require('${PROJECT_PATH}/miniprogram/config/legal').operatorName||'')")"
   LEGAL_VERIFIED="$("${NODE}" -e "console.log(require('${PROJECT_PATH}/miniprogram/config/legal').registrationVerified===true?'true':'false')")"
@@ -98,7 +101,7 @@ else
   exit 3
 fi
 
-NODE_BIN="${NODE}" PNPM_BIN="${PNPM}" VITE_CLOUDBASE_ENV="${TARGET_ENV_ID}" \
+NODE_BIN="${NODE}" PNPM_BIN="${PNPM}" VITE_CLOUDBASE_ENV="${TARGET_ENV_ID}" VITE_OPS_FUNCTION=youpuOpsApi \
   bash "${PROJECT_PATH}/scripts/check.sh" --build-admin
 
 if [[ "${SKIP_WECHAT_PREVIEW:-0}" != "1" ]]; then

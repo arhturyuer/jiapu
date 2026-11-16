@@ -10,8 +10,8 @@
 
 ## 环境与授权
 
-- 目标staging/production、实际环境、部署时间与执行者：
-- production当前请求的明确授权依据；staging实际ID仅留受控本机记录：
+- 目标 shared-staging 或 production、实际环境、部署时间与执行者：
+- production当前请求的明确授权依据；共享环境需注明目标区及资源范围：
 - 服务端平台配置项及完成证据，不输出密钥：
 
 ## 验证和兼容

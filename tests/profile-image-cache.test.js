@@ -26,7 +26,7 @@ function harness() {
     getMediaPresentation: async ids => { calls.push(ids[0]); return { [ids[0]]: { status: 'approved', url: 'https://example.test/' + ids[0] } }; }
   };
   function restart() {
-    const context = { module: { exports: {} }, require: () => api, Date: class extends Date { static now() { return now; } } };
+    const context = { module: { exports: {} }, require: name => name === '../config/env' ? require('../miniprogram/config/env') : api, Date: class extends Date { static now() { return now; } } };
     vm.runInNewContext(source, context);
     return context.module.exports.createCache(wx, api);
   }

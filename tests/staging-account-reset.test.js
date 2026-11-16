@@ -185,7 +185,7 @@ test('staging 身份作用域隔离并发请求，未开启的正式契约不读
 });
 
 function pageHarness(t, version = 'develop') {
-  const storage = new Map([['youpu_user', { _id: oldId }], ['youpu_example_display_preference_first', true], ['unrelated_key', true]]);
+  const storage = new Map([['youpu_test_user', { _id: oldId }], ['youpu_user', { _id: 'production-user' }], ['youpu_example_display_preference_first', true], ['unrelated_key', true]]);
   const visits = [];
   const previousWx = global.wx;
   global.wx = {
@@ -253,7 +253,9 @@ test('取消不注销；失败保留身份，重试复用幂等键；成功清�
   assert.equal(calls[0].idempotencyKey, calls[1].idempotencyKey);
   assert.equal(h.app.globalData.user, null); assert.equal(h.app.globalData.currentFamily, null);
   assert.equal(h.app.globalData.accountState, 'active'); assert.equal(h.app.globalData.deletion, null);
-  assert.equal(h.storage.size, 1); assert.equal(h.storage.get('unrelated_key'), true);
+  assert.equal(h.storage.has('youpu_test_user'), false);
+  assert.equal(h.storage.get('youpu_user')._id, 'production-user');
+  assert.equal(h.storage.get('unrelated_key'), true);
   assert.equal(h.visits[0].url, '/pages/tree/index');
 });
 

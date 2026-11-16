@@ -17,6 +17,8 @@ const MESSAGE_BY_CODE = {
   COPY_NOT_FOUND: '复制记录已无法查看，请重新打开页面',
   COPY_SOURCE_INVALID: '只能复制已加入的真实家谱',
 
+  TEST_ACCESS_DENIED: '此账号尚未加入测试名单',
+  TEST_RUNTIME_UNAVAILABLE: '测试区暂不可用，请联系维护人员',
   CLOUD_CALL_FAILED: '网络不稳定，请检查后重试',
   CLOUD_FUNCTION_TIMEOUT: '等待时间较长，请稍后重试',
   UNAUTHENTICATED: '登录状态已更新，请重新打开页面',

@@ -6,13 +6,13 @@ const vm = require('node:vm');
 function harness() {
   let definition; let nextId = 0; const storage = new Map(); const calls = []; const navigation = []; const timers = new Map(); let nextTimer = 0;
   const family = { _id: 'source', name: '字'.repeat(40), personCount: 3, relationCount: 2 };
-  const app = { globalData: { user: { _id: 'actor' } }, ensureLogin: async () => {}, invalidateCache: () => {}, setCurrentFamily: value => { app.globalData.currentFamily = value; }, loadFamilyPages: async () => ({ families: [{ _id: 'copy', status: 'active', currentRole: 'admin' }] }) };
+  const app = { globalData: { environment: 'staging', user: { _id: 'actor' } }, ensureLogin: async () => {}, invalidateCache: () => {}, setCurrentFamily: value => { app.globalData.currentFamily = value; }, loadFamilyPages: async () => ({ families: [{ _id: 'copy', status: 'active', currentRole: 'admin' }] }) };
   const api = { requestId: () => 'request-' + ++nextId, userMessage: (error, fallback) => fallback, call: async function (type, payload) { calls.push({ type, payload }); if (type === 'family.dashboard') return { family }; if (type === 'family.copy.status') return { task: null }; return { taskId: 'task', requestId: payload.idempotencyKey, status: 'pending' }; } };
   const wx = {
     getStorageSync: key => structuredClone(storage.get(key)), setStorageSync: (key, value) => storage.set(key, structuredClone(value)), removeStorageSync: key => storage.delete(key), showToast: () => {},
     switchTab: value => navigation.push(value), navigateTo: value => navigation.push(value)
   };
-  const context = { getApp: () => app, Page: value => { definition = value; }, require: name => name.includes('launch-ad') ? { wrap: value => value } : api, wx, setTimeout: fn => { timers.set(++nextTimer, fn); return nextTimer; }, clearTimeout: id => timers.delete(id) };
+  const context = { getApp: () => app, Page: value => { definition = value; }, require: name => name.endsWith('config/env') ? require('../miniprogram/config/env') : name.includes('launch-ad') ? { wrap: value => value } : api, wx, setTimeout: fn => { timers.set(++nextTimer, fn); return nextTimer; }, clearTimeout: id => timers.delete(id) };
   vm.runInNewContext(fs.readFileSync('miniprogram/pages/family-copy/index.js', 'utf8'), context);
   const page = Object.assign({}, definition); page.data = JSON.parse(JSON.stringify(definition.data)); page.setData = data => Object.assign(page.data, data);
   page.onLoad({ familyId: 'source' }); page._visible = true; page._version = 1;
@@ -74,7 +74,7 @@ test('完成后主动切到新家谱的全谱视角，头像补充使用现有�
   h.page.applyTask({ taskId: 'task', status: 'completed', family: { _id: 'copy' }, missingAvatars: [{ personId: 'person-copy', name: '家人', reason: 'unavailable' }] });
   assert.equal(h.navigation.length, 0);
   await h.page.openCopy({ currentTarget: { dataset: {} } });
-  assert.equal(h.app.globalData.currentFamily._id, 'copy'); assert.equal(h.storage.get('youpu_pending_view').mode, 'full');
+  assert.equal(h.app.globalData.currentFamily._id, 'copy'); assert.equal(h.storage.get('youpu_test_pending_view').mode, 'full');
   assert.equal(h.navigation[0].url, '/pages/tree/index');
   await h.page.openCopy({ currentTarget: { dataset: { personId: 'person-copy' } } });
   assert.equal(h.navigation[1].url, '/pages/edit-member/index?id=person-copy');

@@ -3,6 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { syncIndexes } from './sync-indexes.mjs';
 import { assertDeploymentTarget } from './target-guard.mjs';
 
 const envId = process.argv[2];
@@ -41,57 +42,7 @@ function callApi(action, body) {
   return JSON.parse(output.slice(start)).data || {};
 }
 
-function desiredIndex(item) {
-  return {
-    IndexName: item.name,
-    MgoKeySchema: {
-      MgoIndexKeys: item.fields.map(function (field) {
-        return { Name: field.field, Direction: field.order === 'desc' ? '-1' : '1' };
-      }),
-      MgoIsUnique: Boolean(item.unique),
-      MgoIsSparse: Boolean(item.sparse)
-    }
-  };
-}
-
-function sameIndex(actual, expected) {
-  const expectedKeys = expected.fields.map(function (field) {
-    return field.field + ':' + (field.order === 'desc' ? '-1' : '1');
-  });
-  const actualKeys = (actual.Keys || []).map(function (field) {
-    return field.Name + ':' + field.Direction;
-  });
-  return JSON.stringify(actualKeys) === JSON.stringify(expectedKeys) && Boolean(actual.Unique) === Boolean(expected.unique);
-}
-
-let created = 0;
-let existing = 0;
-for (const [collectionName, indexes] of Object.entries(manifest.indexes)) {
-  if (requestedCollections.size && !requestedCollections.has(collectionName)) continue;
-  const base = { EnvId: envId, Tag: instanceId, TableName: collectionName };
-  const before = callApi('DescribeTable', base);
-  const byName = new Map((before.Indexes || []).map(function (item) { return [item.Name, item]; }));
-  const missing = [];
-  for (const item of indexes) {
-    const current = byName.get(item.name);
-    if (!current) {
-      missing.push(item);
-      continue;
-    }
-    if (!sameIndex(current, item)) throw new Error(collectionName + '.' + item.name + ' 与清单定义不一致');
-    existing += 1;
-  }
-  if (missing.length) {
-    callApi('UpdateTable', Object.assign({}, base, { CreateIndexes: missing.map(desiredIndex) }));
-    created += missing.length;
-  }
-  const after = callApi('DescribeTable', base);
-  const afterByName = new Map((after.Indexes || []).map(function (item) { return [item.Name, item]; }));
-  for (const item of indexes) {
-    const current = afterByName.get(item.name);
-    if (!current || !sameIndex(current, item)) throw new Error(collectionName + '.' + item.name + ' 创建后校验失败');
-  }
-  console.log('已校验 ' + collectionName + '：' + indexes.length + ' 个索引');
-}
-
+const entries = Object.entries(manifest.indexes).filter(([name]) =>
+  !requestedCollections.size || requestedCollections.has(name));
+const { created, existing } = syncIndexes({ envId, instanceId, entries, callApi });
 console.log('索引部署完成：新建 ' + created + ' 个，复用 ' + existing + ' 个。');
