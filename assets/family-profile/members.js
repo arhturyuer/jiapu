@@ -5,11 +5,9 @@ const launchAd = require('../../utils/launch-ad');
 const app = getApp();
 const api = require('../../utils/api');
 const format = require('../../utils/format');
-const familyForward = require('../../utils/family-forward');
 const shareCard = require('../../utils/share-card');
 const adAccess = require('../../utils/ad-access');
 const membershipDisplay = require('../../utils/membership-display');
-const subscribeNotifications = require('../../utils/subscribe-notifications');
 
 function splitFamilies(items) {
   const active = [];
@@ -44,12 +42,9 @@ Page(launchAd.wrap({
     currentFamily: null,
     currentRole: 'viewer',
     isAdmin: false,
-    stats: { personCount: 0, relationCount: 0, collaboratorCount: 0, completion: 0, pendingCount: 0 },
+    stats: { personCount: 0, relationCount: 0, completion: 0, pendingCount: 0 },
     pendingChanges: [],
     showFamilySheet: false,
-    familyForward: null,
-    showNotificationPrompt: false,
-    notificationTemplates: null,
     systemShareCard: shareCard.create({ kind: 'discovery' }),
     membershipActive: false,
     membershipTierText: '免费版',
@@ -61,33 +56,12 @@ Page(launchAd.wrap({
   onShow: function () {
     this._adPageHidden = false;
     adAccess.hide(this, false);
-    this.loadNotificationTemplates();
     return this.loadDashboard({ refreshDashboard: true });
   },
   onHide: function () { this._loadRequestId = (this._loadRequestId || 0) + 1; this._adPageHidden = true; adAccess.hide(this, false); },
   onUnload: function () { this._unloaded = true; this._loadRequestId = (this._loadRequestId || 0) + 1; this._adPageHidden = true; adAccess.hide(this, false); },
 
-  loadNotificationTemplates: function () {
-    const self = this;
-    return subscribeNotifications.loadTemplates().then(function (templates) {
-      self.setData({ notificationTemplates: templates });
-      return templates;
-    }).catch(function () { return null; });
-  },
-
   openContributions: function () { contributionEntry.open(this.data.currentFamily && this.data.currentFamily._id); },
-
-  openNotificationSettings: function () { this.setData({ showNotificationPrompt: true }); },
-  closeNotificationSettings: function () { this.setData({ showNotificationPrompt: false }); },
-
-  requestNotifications: function (options) {
-    const self = this;
-    const silent = options && options.silent === true;
-    subscribeNotifications.request(this.data.notificationTemplates, this.data.isAdmin).then(function (result) {
-      if (!silent) subscribeNotifications.showResult(result);
-      if (result.accepted) self.setData({ showNotificationPrompt: false });
-    });
-  },
 
   onPullDownRefresh: function () {
     if (app.invalidateMembershipStatus) app.invalidateMembershipStatus(this.data.currentFamily && this.data.currentFamily._id);
@@ -105,7 +79,6 @@ Page(launchAd.wrap({
     const currentFamilyId = currentFamily && currentFamily._id;
     const sameFamily = displayedFamilyId === currentFamilyId;
     if (!config.force && !config.refreshDashboard && hasContent && sameFamily && app.isCacheFresh('familyPages', true) && (!currentFamily || app.isCacheFresh('dashboard', currentFamily._id))) {
-      if (currentFamily) this.prepareForward();
       return adAccess.refresh(this, app, 'family', currentFamily);
     }
     if (!hasContent) this.setData({ loading: true });
@@ -121,13 +94,15 @@ Page(launchAd.wrap({
         familyList: grouped.active,
         archivedFamilies: grouped.archived,
         currentFamily: family,
+        currentRole: family ? family.currentRole : 'viewer',
+        isAdmin: Boolean(family && family.currentRole === 'admin'),
         loading: false
       });
       if (!family) {
         self.setData({
           currentRole: 'viewer',
           isAdmin: false,
-          stats: { personCount: 0, relationCount: 0, collaboratorCount: 0, completion: 0, pendingCount: 0 },
+          stats: { personCount: 0, relationCount: 0, completion: 0, pendingCount: 0 },
           pendingChanges: [],
           showFamilySheet: false,
           membershipActive: false,
@@ -141,7 +116,7 @@ Page(launchAd.wrap({
     }).then(function (data) {
       if (requestId !== self._loadRequestId) return;
       if (!data) return;
-      const membershipPresentation = membershipDisplay.fromFamily(data.family);
+      const membershipPresentation = membershipDisplay.fromFamily(data.family, data.membershipStatus && data.membershipStatus.effectiveMembership);
       self.setData({
         loading: false,
         currentFamily: data.family,
@@ -157,7 +132,6 @@ Page(launchAd.wrap({
         self.setData({ systemShareCard: card });
       });
       app.setCurrentFamily(data.family);
-      self.prepareForward();
       if (app.seedFamilyStatus) app.seedFamilyStatus(data.family._id, data);
       else if (app.setPendingBadgeCount) app.setPendingBadgeCount(data.family._id, data.family.currentRole === 'viewer' ? 0 : data.stats.pendingCount);
       self._hasLoaded = true;
@@ -178,15 +152,6 @@ Page(launchAd.wrap({
 
   openExamples: function () { wx.navigateTo({ url: '/pages/examples/index' }); },
 
-  explainInvitation: function () {
-    wx.showModal({
-      title: '查看家人分享',
-      content: '请打开家人发给你的家谱分享卡片。',
-      showCancel: false,
-      confirmText: '知道了'
-    });
-  },
-
   openFamilySheet: function () { this.setData({ showFamilySheet: true }); },
   closeFamilySheet: function () { this.setData({ showFamilySheet: false }); },
 
@@ -196,7 +161,7 @@ Page(launchAd.wrap({
     if (!family) return;
     app.setCurrentFamily(family);
     wx.setStorageSync(environmentConfig.storageKey('youpu_pending_view', app.globalData && app.globalData.environment), { mode: 'full', personId: '' });
-    this.setData({ currentFamily: family, showFamilySheet: false });
+    this.setData({ currentFamily: family, currentRole: family.currentRole, isAdmin: family.currentRole === 'admin', showFamilySheet: false });
     this.loadDashboard();
   },
 
@@ -217,11 +182,6 @@ Page(launchAd.wrap({
   openDisplaySettings: function () {
     if (!this.data.currentFamily) return;
     wx.navigateTo({ url: '/pages/display-settings/index?familyId=' + encodeURIComponent(this.data.currentFamily._id) });
-  },
-
-  openCollaborators: function () {
-    if (!this.data.currentFamily) return;
-    wx.navigateTo({ url: '/pages/family-manage/index?familyId=' + this.data.currentFamily._id + '&section=collaborators' });
   },
 
   openPendingChanges: function () {
@@ -272,13 +232,7 @@ Page(launchAd.wrap({
     });
   },
 
-  prepareForward: function () {
-    return familyForward.prepare(this, app, 'members-forward-card');
-  },
-
-  onShareAppMessage: function (event) {
-    const share = familyForward.forward(this, app, event);
-    if (share || (event && event.from === 'button')) return share || undefined;
+  onShareAppMessage: function () {
     const discovery = this.data.systemShareCard || shareCard.create({ kind: 'discovery' });
     api.call('share.record', { stage: 'prepared', kind: 'discovery' }).catch(function () {});
     return {

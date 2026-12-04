@@ -80,7 +80,7 @@
       <view class="member-sheet-ad-placement {{!memberAdReserved ? 'member-ad-hidden' : ''}}" wx:if="{{memberAdReserved || memberAdMounted}}" hidden="{{!memberAdReserved}}">
         <view class="member-sheet-ad-header">
           <button class="member-sheet-ad-close" aria-label="关闭广告" bindtap="dismissMemberAd"><icon type="cancel" size="16" color="#65706A" /></button>
-          <button class="member-sheet-membership-link" bindtap="openAdMembership">开会员，全家人免广告</button>
+          <button class="member-sheet-membership-link" bindtap="openAdMembership">开通家谱会员，免广告</button>
         </view>
         <view class="member-sheet-ad-slot member-sheet-ad-visible-slot">
           <view class="member-sheet-ad-placeholder" wx:if="{{!memberAdLoaded}}">广告位，收益用于运营开支</view>

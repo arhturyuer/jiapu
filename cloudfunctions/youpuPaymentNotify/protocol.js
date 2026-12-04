@@ -41,7 +41,7 @@ function assertDeliveryMatchesOrder(order, payload) {
   if (!order) throw new Error('order not found');
   if (payload.productId && payload.productId !== order.productId) throw new Error('product mismatch');
   if (payload.quantity !== 1) throw new Error('quantity mismatch');
-  if (payload.openid && payerUserId(payload.openid) !== order.payerUserId) throw new Error('payer mismatch');
+  if (payload.openid && payerUserId(payload.openid) !== (order.payerAnonymizedAt ? order.payerAnalyticsId : order.payerUserId)) throw new Error('payer mismatch');
   if (order.wxOrderId && order.wxOrderId !== payload.wxOrderId) throw new Error('wx order mismatch');
   if (order.status === 'fulfilled') return { duplicate: true };
   if (order.status !== 'pending' && !(order.status === 'closed' && order.closeReason === 'payment_timeout')) throw new Error('order is final');
@@ -53,7 +53,7 @@ function assertRefundMatchesOrder(order, payload) {
   if (!order) throw new Error('order not found');
   if (payload.outTradeNo && payload.outTradeNo !== order._id) throw new Error('order mismatch');
   if (payload.productId && payload.productId !== order.productId) throw new Error('product mismatch');
-  if (payload.openid && payerUserId(payload.openid) !== order.payerUserId) throw new Error('payer mismatch');
+  if (payload.openid && payerUserId(payload.openid) !== (order.payerAnonymizedAt ? order.payerAnalyticsId : order.payerUserId)) throw new Error('payer mismatch');
   if (order.wxOrderId && order.wxOrderId !== payload.wxOrderId) throw new Error('wx order mismatch');
   if (order.status === 'refunded') return { duplicate: true };
   if (order.status !== 'fulfilled') throw new Error('order is not refundable');

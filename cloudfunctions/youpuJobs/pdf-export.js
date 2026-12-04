@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const { effectiveEntitlement } = require('./commerce');
 const { gunzipSync } = require('node:zlib');
 const { createImageProcessor } = require('./pdf/avatar');
 const graphSource = require('./pdf/source/pdf-graph-source');
@@ -24,7 +25,6 @@ const MESSAGES = {
   PDF_AVATAR_RUNTIME_UNAVAILABLE: '照片处理服务暂不可用，请稍后重试'
 };
 function fail(code) { throw Object.assign(new Error(MESSAGES[code] || MESSAGES.PDF_FAILED), { code }); }
-function membershipActive(family) { return family && (family.proLifetime === true || new Date(family.proExpiresAt).getTime() > Date.now()); }
 function unpackLayout(value) {
   if (!value || !value.encoding) return value;
   try {
@@ -68,7 +68,7 @@ function createWorker(options) {
     }
     const family = await read(db, 'families', task.familyId);
     const memberships = await db.collection('family_memberships').where({ familyId: task.familyId, userId: task.userId, status: 'active' }).limit(1).get();
-    if (!family || family.status !== 'active' || !membershipActive(family) || !memberships.data[0] || !ROLES.includes(memberships.data[0].role)) fail('PDF_ACCESS_CHANGED');
+    if (!family || family.status !== 'active' || !effectiveEntitlement(user, family).active || !memberships.data[0] || !ROLES.includes(memberships.data[0].role)) fail('PDF_ACCESS_CHANGED');
     return family;
   }
   async function snapshot(task) {
@@ -179,4 +179,4 @@ function createWorker(options) {
   }
   return { process, authorize, snapshot, maintenance };
 }
-module.exports = { createWorker, normalize, membershipActive, unpackLayout };
+module.exports = { createWorker, normalize, unpackLayout };

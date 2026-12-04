@@ -107,42 +107,17 @@ test('阅读模板保留简介与全部章节，原生按钮不使用默认居�
   assert.doesNotMatch(reading, /profile-empty|wx:if="{{(?:facts.length|profile\.|family.description)/);
   for (const key of ['overview', 'generationPoem', 'familyMotto', 'history']) assert.ok(reading.includes('id="profile-' + key + '"'));
   assert.match(reading, /button plain="true" class="profile-records"/);
-  assert.match(reading, /button plain="true" class="profile-text-button"/);
+  assert.match(reading, /class="profile-toolbar" wx:if="{{isAdmin}}"><button plain="true" class="profile-text-button"/);
+  assert.doesNotMatch(reading, /profile-access|仅有访问权限的人可见/);
   assert.doesNotMatch(template, /profile-directory|jumpToSection/);
   for (const key of ['family.name', 'family.description', 'item.value', 'profile.generationPoem', 'profile.familyMotto', 'profile.history']) assert.ok(reading.includes(key + " || '未填写'"));
   assert.match(template, /class="submit-actions profile-edit-dock"[\s\S]*bindtap="save"/);
 });
 
 
-function management(role = 'admin') {
-  let definition; let count = 0; let fail = false;
-  const family = { _id: 'family', name: '测试', status: 'active', currentRole: role };
-  const app = { loadFamilyPages: async () => ({ families: [family] }), getDashboard: async () => ({ family, collaborators: [{ _id: 'one', displayName: '家人', role }] }),
-    getInvites: async (id, cursor) => { count++; if (fail) throw new Error('邀请读取失败'); return { items: [{ _id: cursor ? 'second' : 'first', role: 'viewer', expiresAt: null, maxUses: null, viewMode: 'full', displayStatus: 'active' }], hasMore: !cursor, nextCursor: cursor ? '' : 'next' }; }, invalidateCache() {}, invalidateInvites() {} };
-  vm.runInNewContext(fs.readFileSync('miniprogram/pages/family-manage/index.js', 'utf8'), { Page: value => { definition = value; }, getApp: () => app,
-    wx: { showModal: async () => ({ confirm: true }), showToast() {} },
-    require: key => key.includes('launch-ad') ? { wrap: value => value } : key.endsWith('/api') ? { call: async () => ({ revoked: true }), userMessage: error => error.message } : key.endsWith('/format') ? require('../miniprogram/utils/format') : { removeInvitation() {} } });
-  const page = Object.assign({}, definition, { data: structuredClone(definition.data), setData(update, callback) { Object.assign(this.data, update); if (callback) callback(); } });
-  page.onLoad({ familyId: 'family' });
-  return { page, calls: () => count, fail: value => { fail = value; } };
-}
-test('邀请默认不读取，展开失败可独立重试、分页、折叠复用和撤销后保持展开', async () => {
-  const h = management(); await h.page.onShow();
-  assert.equal(h.calls(), 0); assert.equal(h.page.data.invitesExpanded, false);
-  h.fail(true); await h.page.toggleInvites();
-  assert.match(h.page.data.invitesError, /失败/); assert.equal(h.page.data.error, '');
-  h.fail(false); await h.page.retryInvites();
-  assert.equal(h.page.data.invitations.length, 1);
-  await h.page.loadMoreInvites(); assert.equal(h.page.data.invitations.length, 2);
-  const count = h.calls(); await h.page.toggleInvites(); await h.page.toggleInvites(); assert.equal(h.calls(), count);
-  await h.page.revokeInvite({ currentTarget: { dataset: { id: 'first' } } });
-  assert.equal(h.page.data.invitesExpanded, true); assert.equal(h.calls(), count + 1);
-  const viewer = management('viewer'); await viewer.page.onShow(); await viewer.page.toggleInvites(); assert.equal(viewer.calls(), 0);
-});
-
-test('管理页资料和邀请整行按钮显式覆盖原生宽度及阅读模式缩进', () => {
+test('管理页资料整行按钮显式覆盖原生宽度及阅读模式缩进', () => {
   const css = fs.readFileSync('miniprogram/pages/family-manage/index.wxss', 'utf8');
-  const rule = css.match(/\.reading-root \.manage-page button\.manage-profile-entry,\s*\.reading-root \.manage-page button\.invite-heading\s*\{([^}]+)\}/);
+  const rule = css.match(/\.reading-root \.manage-page button\.manage-profile-entry\s*\{([^}]+)\}/);
   assert.ok(rule, '使用高优先级选择器覆盖原生按钮默认尺寸');
   for (const declaration of ['width: 100%', 'max-width: none', 'margin: 0', 'padding: 0', 'justify-content: space-between', 'text-align: left']) {
     assert.ok(rule[1].includes(declaration), declaration);

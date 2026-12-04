@@ -1,11 +1,9 @@
+const environment = require('../config/env');
+
 function environmentVersion() {
-  try {
-    const info = wx.getAccountInfoSync && wx.getAccountInfoSync();
-    const value = info && info.miniProgram && info.miniProgram.envVersion;
-    return ['develop', 'trial', 'release'].includes(value) ? value : 'develop';
-  } catch (error) {
-    return 'develop';
-  }
+  const runtime = environment.resolveRuntimeEnvironment(wx);
+  if (runtime.active === 'staging') return 'develop';
+  return runtime.runtimeVersion === 'trial' ? 'trial' : 'release';
 }
 
 function filePath(key) {

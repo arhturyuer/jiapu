@@ -21,7 +21,7 @@ Page(launchAd.wrap({
   },
   loadPage: function () {
     const self = this;
-    return api.call('membership.status', { familyId: this.data.familyId }).then(function (data) {
+    return api.call('membership.status', { scope: 'personal', familyId: this.data.familyId }).then(function (data) {
       self.setData({ family: data.family, isAdmin: data.family.currentRole === 'admin', membershipActive: data.membership.active, loading: false });
       const taskId = wx.getStorageSync('youpu_family_backup_' + self.data.familyId);
       if (taskId) return self.loadTask(taskId);

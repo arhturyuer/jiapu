@@ -82,13 +82,46 @@ test('新普通邀请无期限和人数上限，旧客户端传入限制参数�
   assert.equal(result.maxUses, null);
 });
 
-test('家谱与家庭页直接原生转发全谱，人物卡片使用视角入口', function () {
-  const members = source('miniprogram/pages/members/index.wxml');
-  const tree = source('miniprogram/pages/tree/index.wxml');
-  for (const template of [members, tree]) {
-    assert.match(template, /open-type="share" data-forward-view="full"[^>]*>(?:<text[^>]*>)?转发/);
-    assert.doesNotMatch(template, /showShareSheet|chooseShareRole|共同补全/);
+test('家谱操作仅保留资料、复制、退出和回收站', function () {
+  const manage = source('miniprogram/pages/family-manage/index.wxml');
+  assert.doesNotMatch(manage, /家谱访问管理|举报家谱描述|toggleInvites|revokeInvite|reportFamily|已加入的家人|transferOwnership/);
+  for (const handler of ['openFamilyProfile', 'copyFamily', 'archiveFamily', 'restoreFamily', 'leaveFamily']) {
+    assert.ok(manage.includes('bindtap="' + handler + '"'), handler);
   }
-  assert.match(tree, /open-type="share" data-forward-view="perspective"/);
-  assert.match(tree, /从\{\{selectedPerson.name\}\}视角转发/);
+  assert.equal(JSON.parse(source('miniprogram/pages/family-manage/index.json')).navigationBarTitleText, '家谱操作');
+});
+
+test('家谱操作仍从家谱列表检查角色及回收站状态', async function () {
+  let family;
+  let definition;
+  vm.runInNewContext(source('miniprogram/pages/family-manage/index.js'), {
+    getApp: () => ({
+      async loadFamilyPages(includeArchived, options) {
+        assert.equal(includeArchived, true);
+        assert.equal(options.force, true);
+        return { families: family ? [family] : [] };
+      }
+    }),
+    Page(value) { definition = value; },
+    require(name) {
+      if (name === '../../utils/launch-ad') return { wrap: value => value };
+      if (name === '../../utils/api') return { userMessage: error => error.message };
+      throw new Error(name);
+    }
+  });
+  const page = Object.assign({}, definition, {
+    data: Object.assign({}, definition.data),
+    setData(patch) { Object.assign(this.data, patch); }
+  });
+  page.onLoad({ familyId: 'test-family' });
+  family = { _id: 'test-family', status: 'active', currentRole: 'viewer' };
+  await page.onShow();
+  assert.equal(page.data.isAdmin, false);
+  family = { _id: 'test-family', status: 'archived', currentRole: 'admin' };
+  await page.onShow();
+  assert.equal(page.data.isAdmin, true);
+  assert.equal(page.data.family.status, 'archived');
+  family = null;
+  await page.onShow();
+  assert.match(page.data.error, /无法访问/);
 });

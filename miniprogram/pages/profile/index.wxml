@@ -48,6 +48,10 @@
       </view>
     </view>
 
+    <view class="section-block"><view class="setting-list surface-card">
+      <navigator url="/pages/membership/index" class="setting-row" hover-class="setting-row-active"><view><text class="setting-title">家谱会员</text><text class="setting-desc">查看权益、开通或兑换</text></view><text class="setting-arrow" aria-hidden="true">›</text></navigator>
+    </view></view>
+
     <view class="section-block"><view class="section-heading"><text class="section-title">账户与隐私</text></view><view class="setting-list surface-card">
       <view data-reading-control="true" aria-role="button" class="setting-row" bindtap="showPrivacy" hover-class="setting-row-active"><view><text class="setting-title">隐私与账户</text><text class="setting-desc">管理授权、个人数据和账户状态</text></view><text class="setting-arrow">›</text></view>
       <view data-reading-control="true" aria-role="button" class="setting-row" bindtap="showAbout" hover-class="setting-row-active"><view><text class="setting-title">关于有谱</text><text class="setting-desc">产品理念与版本信息</text></view><text class="setting-arrow">›</text></view>
@@ -63,7 +67,7 @@
   </view>
   <view class="ad-placement {{adLoaded ? '' : 'ad-placement-loading'}}" wx:if="{{accountState !== 'pending_delete' && adVisible}}">
     <ad class="banner-ad" wx:if="{{adVisible}}" unit-id="{{adUnitId}}" data-version="{{adVersion}}" bindload="showAd" binderror="hideAd"></ad>
-    <button class="ad-membership-link" wx:if="{{adVisible && adLoaded}}" bindtap="openAdMembership">开通家庭会员，全体家人免广告 ›</button>
+    <button class="ad-membership-link" wx:if="{{adVisible && adLoaded}}" bindtap="openAdMembership">开通家谱会员，免广告 ›</button>
   </view>
   <view class="section-block" wx:if="{{showTestReset}}">
     <view class="section-heading"><text class="section-title">开发版测试工具</text></view>

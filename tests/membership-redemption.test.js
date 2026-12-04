@@ -9,7 +9,7 @@ const userService = require('../cloudfunctions/youpuUserApi/membership-redemptio
 const opsService = require('../cloudfunctions/youpuOpsApi/redemption-codes');
 
 function check(condition, code, message) { if (!condition) throw Object.assign(new Error(message), { code }); }
-function harness() {
+function harness(sharedTest = false) {
   const db = createDatabase(); let actor = 'actor'; let role = 'super_admin';
   db.put('users', 'actor', { status: 'active' }); db.put('users', 'other', { status: 'active' });
   db.put('operators', 'op', { status: 'active', role: 'super_admin' });
@@ -25,7 +25,7 @@ function harness() {
       await tx.collection('idempotency_records').doc(key).set({ data: { result } }); return result;
     });
   }
-  const users = userService.createService({ db, assert: check, commerce, ACTIVE_ROLES: ['admin', 'member', 'viewer'],
+  const users = userService.createService({ db, assert: check, commerce, sharedTest, ACTIVE_ROLES: ['admin', 'member', 'viewer'],
     getOpenid: () => actor, requireActiveUser: async () => { const user = db.get('users', actor); check(user && user.status === 'active', 'ACCOUNT_UNAVAILABLE'); return user; },
     requireMembership: async (id, roles, scope) => {
       const family = (await scope.collection('families').doc(id).get()).data;
@@ -199,7 +199,7 @@ test('退款重算保留兑换权益且拒绝旧快照覆盖并发兑换', async
   db.put('payment_orders', 'pay', { familyId: 'A', status: 'fulfilled', wxOrderId: 'wx', priceCents: 1500 });
   db.put('membership_grants', 'grant_pay', { familyId: 'A', status: 'active', durationDays: 30, paidAt });
   for (let i = 0; i < 110; i += 1) db.put('membership_grants', 'grant_redeem' + i, { familyId: 'A', status: 'active', recordType: 'redemption', durationDays: 1, paidAt: new Date() });
-  const context = { db, _: db.command, crypto: require('node:crypto'), protocol: { assertRefundMatchesOrder: () => ({ duplicate: false }) } };
+  const context = { db, commerce, settlement: require('../cloudfunctions/youpuPaymentNotify/membership-settlement'), crypto: require('node:crypto'), protocol: { assertRefundMatchesOrder: () => ({ duplicate: false }) } };
   vm.runInNewContext(source.slice(source.indexOf('async function applyRefund('), source.indexOf('function isTrustedInternalInvocation(')), context);
   db.queryHook = async name => {
     if (name === 'membership_grants') { db.queryHook = null; await db.collection('families').doc('A').update({ data: { proRevision: db.command.inc(1) } }); }
@@ -211,4 +211,67 @@ test('退款重算保留兑换权益且拒绝旧快照覆盖并发兑换', async
   assert.equal(db.get('families', 'A').proLifetime, false);
   assert.ok(new Date(db.get('families', 'A').proExpiresAt).getTime() > Date.now() + 109 * 86400000);
   assert.equal(db.all('membership_grants').filter(row => row.status === 'active').length, 110);
+});
+
+
+test('旧未用码开通本人个人权益，旧客户端提示更新且不消耗该码', async () => {
+  const h = harness(true);
+  const { code, row } = await h.generate();
+  h.db.put('families', 'A', { status: 'active', proLifetime: true });
+  await assert.rejects(h.users.redeem({ familyId: 'A', code, requestId: 'old' }), { code: 'MEMBERSHIP_UPDATE_REQUIRED' });
+  assert.equal(h.db.get('membership_codes', row._id).status, 'unused');
+  h.memberships.clear();
+  const event = { scope: 'personal', code, requestId: 'new' };
+  const result = await h.users.redeem(event);
+  assert.equal(result.record.scope, 'personal');
+  assert.equal(result.record.familyId, '');
+  assert.equal(commerce.entitlementFromUser(h.db.get('users', 'actor')).active, true);
+  assert.equal(h.db.get('families', 'A').proLifetime, true);
+  assert.equal(commerce.entitlementFromFamily(h.db.get('families', 'B')).active, false);
+  assert.equal((await h.users.redeem({ ...event, requestId: 'retry' })).alreadyRedeemed, true);
+  h.setActor('other');
+  await assert.rejects(h.users.redeem({ ...event, requestId: 'other' }), { code: 'REDEMPTION_CODE_USED' });
+  assert.equal((await h.users.list({ scope: 'personal' })).items.length, 0);
+  assert.equal(h.db.all('membership_grants').length, 1);
+});
+
+test('个人支付通知退款独立重算，已注销账号的迟到通知仍可入账和退款', async () => {
+  const path = require('node:path').resolve('cloudfunctions/youpuPaymentNotify/index.js');
+  const load = require('node:module').createRequire(path);
+  const db = createDatabase();
+  const sdk = { init() {}, database: () => db };
+  const context = { require: name => name === 'wx-server-sdk' ? sdk : load(name),
+    exports: {}, console: { error() {} }, process: { env: {} } };
+  vm.runInNewContext(fs.readFileSync(path, 'utf8'), context);
+  const notify = event => context.exports.main(event);
+  const openid = 'synthetic-payer';
+  const actor = load('./protocol').payerUserId(openid);
+  const owner = load('./membership-settlement').grantOwner(actor);
+  db.put('users', actor, { status: 'active', personalProLifetime: true, personalProRevision: 1 });
+  db.put('families', 'legacy', { status: 'active', proLifetime: true });
+  db.put('membership_grants', 'grant_code', { scope: 'personal', accountKey: owner, status: 'active', lifetime: true, paidAt: new Date() });
+  const sku = 'youpu_vip_30d';
+  const order = { scope: 'personal', payerUserId: actor, productId: sku, status: 'pending', durationDays: 30 };
+  db.put('payment_orders', 'personal-payment', order);
+  const delivery = { Event: 'xpay_goods_deliver_notify', OutTradeNo: 'personal-payment', MchOrderNo: 'wx-personal', ProductId: sku, OpenId: openid };
+  assert.equal((await notify(delivery)).ErrCode, 0);
+  assert.equal((await notify(delivery)).ErrCode, 0);
+  assert.equal(db.all('membership_grants').length, 2);
+  const refund = { ...delivery, Event: 'xpay_refund_notify', WxRefundId: 'refund-personal' };
+  assert.equal((await notify(refund)).ErrCode, 0);
+  assert.equal((await notify(refund)).ErrCode, 0);
+  assert.equal(db.get('users', actor).personalProLifetime, true);
+  assert.equal(db.get('families', 'legacy').proLifetime, true);
+  assert.equal(db.all('payment_events').every(event => event.scope === 'personal' && !event.familyId), true);
+
+  db.put('users', actor, { status: 'deleted', personalProRevision: 4 });
+  db.put('payment_orders', 'late-payment', { ...order, payerUserId: 'deleted-payer', payerAnalyticsId: actor, payerAnonymizedAt: new Date() });
+  const late = { ...delivery, OutTradeNo: 'late-payment', MchOrderNo: 'wx-late' };
+  assert.equal((await notify(late)).ErrCode, 0);
+  assert.equal(db.get('payment_orders', 'late-payment').status, 'fulfilled');
+  assert.equal(db.get('users', actor).personalProLifetime, undefined);
+  assert.equal(db.get('users', actor).personalProExpiresAt, undefined);
+  assert.equal((await notify({ ...late, Event: 'xpay_refund_notify', WxRefundId: 'late-refund' })).ErrCode, 0);
+  assert.equal(db.get('payment_orders', 'late-payment').status, 'refunded');
+  assert.equal(db.get('users', actor).personalProRevision, 4);
 });

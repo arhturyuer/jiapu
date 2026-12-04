@@ -57,99 +57,37 @@ test('首次只读加入记录通知，历史审核通知仍核对状态', funct
   assert.match(jobs, /latestSource\.status !== 'pending'/);
   assert.match(jobs, /effectiveFamilyRole\(latestFamily, latestMembership\) !== 'admin'/);
   assert.match(jobs, /subscribeMessage\.send\(payload\)/);
-  assert.match(source('miniprogram/utils/subscribe-notifications.js'), /wx\.requestSubscribeMessage\(/);
 });
 
-test('客户端按身份订阅并如实处理拒绝和接口失败', async function () {
-  const clientModule = { exports: {} };
-  const sandbox = {
-    module: clientModule,
-    require: function () { return { call: function () { return Promise.resolve({}); } }; },
-    wx: null,
-    Promise: Promise,
-    Date: Date
-  };
-  vm.runInNewContext(source('miniprogram/utils/subscribe-notifications.js'), sandbox);
-  const subscribeClient = clientModule.exports;
-  const templates = { joinTemplateId: 'join-template', reviewTemplateId: 'review-template' };
-  let requested = [];
-  sandbox.wx = { requestSubscribeMessage: function (options) {
-    requested = options.tmplIds;
-    options.success({ 'join-template': 'accept', 'review-template': 'reject' });
-  } };
-  const adminResult = await subscribeClient.request(templates, true);
-  assert.equal(adminResult.accepted, 1);
-  assert.equal(adminResult.requested, 2);
-  assert.deepEqual(Array.from(requested), ['join-template', 'review-template']);
-  const memberResult = await subscribeClient.request(templates, false);
-  assert.equal(memberResult.accepted, 1);
-  assert.equal(memberResult.requested, 1);
-  assert.deepEqual(Array.from(requested), ['join-template']);
-  sandbox.wx.requestSubscribeMessage = function (options) { options.fail({ errMsg: 'quota exhausted' }); };
-  const failed = await subscribeClient.request(templates, true);
-  assert.equal(failed.accepted, 0);
-  assert.equal(failed.error.errMsg, 'quota exhausted');
-});
-
-test('直接转发不触发自动订阅，提醒设置仍可主动请求', async function () {
-  const clientApi = require('../miniprogram/utils/api');
-  const subscriptions = require('../miniprogram/utils/subscribe-notifications');
-  const originalCall = clientApi.call;
-  const originalRequest = subscriptions.request;
-  const originalShowResult = subscriptions.showResult;
-  const previousGetApp = global.getApp;
-  const previousPage = global.Page;
-  const requests = [];
-  const resultToasts = [];
-  const pages = [
-    { file: '../miniprogram/pages/members/index', role: 'admin' },
-    { file: '../miniprogram/pages/tree/index', role: 'member' }
-  ];
-  subscriptions.request = function (templates, isAdmin) {
-    requests.push({ templates: templates, isAdmin: isAdmin });
-    return Promise.resolve({ accepted: 1 });
-  };
-  subscriptions.showResult = function (result) { resultToasts.push(result); };
-  clientApi.call = function () { return Promise.resolve({}); };
-  global.getApp = function () { return { globalData: { user: { _id: 'owner-1' } } }; };
-  try {
-    for (const item of pages) {
-      let definition;
-      global.Page = function (value) { definition = value; };
-      delete require.cache[require.resolve(item.file)];
-      require(item.file);
-      const page = Object.assign({}, definition);
-      page.data = Object.assign({}, definition.data, {
-        familyForward: {
-          accountId: 'owner-1', familyId: 'family-1', status: 'ready',
-          card: { title: '家谱转发', path: '/pages/invite/index?token=t', imageUrl: '/card.jpg', invitationId: 'invite-1' }
-        },
-        currentFamily: { _id: 'family-1' },
-        currentRole: item.role,
-        isAdmin: item.role === 'admin',
-        notificationTemplates: { joinTemplateId: 'join-template' }
-      });
-      page.setData = function (patch) { Object.assign(this.data, patch); };
-
-      const card = page.onShareAppMessage({ from: 'button', target: { dataset: { forwardView: 'full' } } });
-      assert.equal(card.path, '/pages/invite/index?token=t');
-      const discovery = page.onShareAppMessage({ from: 'menu' });
-      assert.notEqual(discovery.path, card.path);
-      assert.equal(requests.length, 0);
-      if (item.role === 'admin') {
-        page.requestNotifications();
-        await Promise.resolve();
-        assert.equal(resultToasts.length, 1, '手动提醒设置仍显示结果');
-        resultToasts.length = 0;
-      }
-      requests.length = 0;
-    }
-    await Promise.resolve();
-  } finally {
-    clientApi.call = originalCall;
-    subscriptions.request = originalRequest;
-    subscriptions.showResult = originalShowResult;
-    global.getApp = previousGetApp;
-    global.Page = previousPage;
+test('新版小程序不再请求订阅，历史消息仍有跳转页', function () {
+  for (const page of ['members', 'tree', 'poster-preview']) {
+    assert.doesNotMatch(source('miniprogram/pages/' + page + '/index.js'), /subscribe-notifications|requestSubscribeMessage|notification\.templates/);
   }
+  assert.match(source('miniprogram/app.json'), /pages\/notification-entry\/index/);
+});
+
+test('发送家谱图片保留发送记录并直接结束分享', function () {
+  const calls = [];
+  let definition;
+  vm.runInNewContext(source('miniprogram/pages/poster-preview/index.js'), {
+    Page(value) { definition = value; },
+    require(name) {
+      if (name === '../../utils/launch-ad') return { wrap: value => value };
+      if (name === '../../utils/api') return { call(type, data) { calls.push({ type, data }); return Promise.resolve(); } };
+      assert.notEqual(name, '../../utils/subscribe-notifications');
+      return {};
+    },
+    wx: { showShareImageMenu(options) { options.success(); options.complete(); } }
+  });
+  const page = Object.assign({}, definition, {
+    data: Object.assign({}, definition.data, { filePath: 'test-poster.png', sharePayload: { invitationId: 'test-invite' } }),
+    setData(patch) { Object.assign(this.data, patch); }
+  });
+  page.shareImage();
+  assert.equal(page.data.sharing, false);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].type, 'share.record');
+  assert.equal(calls[0].data.stage, 'sent');
+  assert.equal(calls[0].data.invitationId, 'test-invite');
+  assert.doesNotMatch(source('miniprogram/pages/poster-preview/index.wxml'), /showNotificationPrompt|加入家谱/);
 });

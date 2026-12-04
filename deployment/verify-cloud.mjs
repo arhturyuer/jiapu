@@ -103,6 +103,10 @@ for (const expected of expectedFunctions) {
         throw new Error(expected.name + ' 生产订阅配置回读不符合部署清单：' + key);
       }
     }
+    if (expected.name === 'youpuUserApi' && generated &&
+        actualEnv.get('MEMBERSHIP_CHECKOUT_MODE') !== generated.envVariables?.MEMBERSHIP_CHECKOUT_MODE) {
+      throw new Error('youpuUserApi 会员开通模式与生产部署清单不一致');
+    }
     if (expected.name === 'youpuUserApi' && (actualEnv.get('PAYMENT_MODE') !== 'live' || actualEnv.get('CONTENT_MODERATION_MODE') !== 'strict')) {
       throw new Error('youpuUserApi production 支付或内容审核模式不符合要求');
     }

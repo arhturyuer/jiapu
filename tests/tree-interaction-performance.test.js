@@ -172,7 +172,7 @@ test('顶部与人物弹框广告分别处理事件，顶部模板在清屏和�
   const template = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/tree/index.wxml'), 'utf8');
   assert.match(template, /<view class="tree-top-ad" wx:if="\{\{topAdVisible && !showMyMiniProgramGuide && !isCleanScreen && \(!isLandscape \|\| isLargeDevice\)\}\}"/);
   assert.match(template, /<ad-custom[^>]*bindload="adLoad"[^>]*binderror="adError"[^>]*bindclose="adClose"/);
-  assert.match(template, /tree-top-ad-actions" wx:if="\{\{topAdLoaded\}\}"[\s\S]*tree-top-ad-close"[^>]*aria-label="关闭广告"[^>]*bindtap="dismissTopAd"[\s\S]*<icon type="cancel"[\s\S]*tree-top-ad-membership" bindtap="openTopAdMembership">开通会员，全家人免广告/);
+  assert.match(template, /tree-top-ad-actions" wx:if="\{\{topAdLoaded\}\}"[\s\S]*tree-top-ad-close"[^>]*aria-label="关闭广告"[^>]*bindtap="dismissTopAd"[\s\S]*<icon type="cancel"[\s\S]*tree-top-ad-membership" bindtap="openTopAdMembership">开通家谱会员，免广告/);
 });
 
 function loadTreePage(app) {

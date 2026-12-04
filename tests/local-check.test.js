@@ -137,7 +137,8 @@ test('语法、文档、测试和后台检查失败均阻止后续阶段并传�
 test('真实环境路由测试在无本机配置的独立目录通过，保留拒绝错误配置的护栏', function (t) {
   const f = fixture(t);
   fs.mkdirSync(path.join(f.root, 'tests/helpers'));
-  for (const file of ['miniprogram/config/env.js', 'tests/helpers/test-environment.js', 'tests/runtime-environment.test.js']) {
+  for (const file of ['miniprogram/config/env.js', 'miniprogram/config/build-target.js',
+    'tests/helpers/test-environment.js', 'tests/runtime-environment.test.js']) {
     fs.copyFileSync(path.join(sourceRoot, file), path.join(f.root, file));
   }
   const result = spawnSync(process.execPath, ['--test', 'tests/runtime-environment.test.js'], { cwd: f.root, encoding: 'utf8' });
@@ -148,7 +149,8 @@ test('真实环境路由测试在无本机配置的独立目录通过，保留�
 test('发布预检复用本地构建入口且保留环境不匹配和生产不可跳过预览的约束', function (t) {
   const f = fixture(t);
   fs.mkdirSync(path.join(f.root, 'deployment'));
-  for (const file of ['deployment/preflight.sh', 'miniprogram/config/env.js', 'miniprogram/config/legal.js']) {
+  for (const file of ['deployment/preflight.sh', 'deployment/prepare-miniprogram.mjs', 'deployment/target-guard.mjs',
+    'project.config.json', 'miniprogram/config/env.js', 'miniprogram/config/build-target.js', 'miniprogram/config/legal.js']) {
     fs.copyFileSync(path.join(sourceRoot, file), path.join(f.root, file));
   }
   fs.writeFileSync(path.join(f.root, 'miniprogram/config/env.local.js'), "module.exports = { stagingCloudEnv: 'cloud1-fixture-staging' };\n");

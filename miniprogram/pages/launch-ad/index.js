@@ -1,12 +1,14 @@
 const deviceLayout = require('../../utils/device-layout');
 const app = getApp();
+const api = require('../../utils/api');
 const brand = require('../../config/brand');
 const launchAd = require('../../utils/launch-ad');
 const launchAdLayout = require('../../utils/launch-ad-layout');
 
 Page(deviceLayout.wrap({
   data: { brandLogo: brand.logo, brandSlogan: brand.launchSlogan,
-    adUnitId: '', familyId: '', startupVisible: false, retrying: false, adVisible: false, loaded: false, seconds: 5, returning: false,
+    adUnitId: '', familyId: '', startupVisible: false, startupError: '', canRetry: false, resolvingIdentity: false,
+    adVisible: false, loaded: false, seconds: 5, returning: false,
     safeTop: 64, safeBottom: 0, windowWidth: 375, windowHeight: 667, contentHeight: 487, templateWidth: 375 },
   onLoad: function () {
     this._hidden = false;
@@ -17,12 +19,27 @@ Page(deviceLayout.wrap({
       return;
     }
     if (state.resolveDefault) {
-      this.setData({ startupVisible: true, retrying: false });
+      if (this.data.resolvingIdentity) return;
+      this.setData({ startupVisible: true, startupError: '', resolvingIdentity: true });
       this.updateLayout();
       return launchAd.resolveDefault(app).then(() => {
-        if (!this._hidden && !this._unloaded) return this.start();
-      }).catch(() => {
-        if (!this._hidden && !this._unloaded) this.setData({ retrying: true });
+        if (this._unloaded) return;
+        this.setData({ canRetry: false, resolvingIdentity: false });
+        if (!this._hidden) return this.start();
+      }, (error) => {
+        if (this._unloaded) return;
+        if (this._hidden) {
+          this.setData({ resolvingIdentity: false });
+          return;
+        }
+        const accessDenied = error && error.code === 'TEST_ACCESS_DENIED';
+        this.setData({
+          startupError: accessDenied
+            ? '此账号尚未加入测试名单，请使用已登记的微信账号'
+            : api.userMessage(error, '暂时无法进入，请稍后重试'),
+          canRetry: !accessDenied,
+          resolvingIdentity: false
+        });
       });
     }
     return this.start();
@@ -62,7 +79,10 @@ Page(deviceLayout.wrap({
     if (this._buying) {
       this._buying = false;
       this.finish();
-    } else if (this._resumeAfterHide) this.retry();
+    } else if (this._resumeAfterHide) {
+      this._resumeAfterHide = false;
+      return this.retry();
+    }
   },
   onHide: function () {
     this._hidden = true;
@@ -124,7 +144,10 @@ Page(deviceLayout.wrap({
       }
     });
   },
-  retry: function () { return app._launchAd && app._launchAd.resolveDefault ? this.onLoad() : this.finish(); },
+  retry: function () {
+    if (this._hidden || this._unloaded || this.data.resolvingIdentity || (this.data.startupError && !this.data.canRetry)) return;
+    return app._launchAd && app._launchAd.resolveDefault ? this.onLoad() : this.finish();
+  },
   adError: function () { this.finish(); },
   adClose: function () { this.finish(); },
   finish: function () {
@@ -132,7 +155,7 @@ Page(deviceLayout.wrap({
     this._finished = true;
     this.clearTimers();
     const visible = this.data.startupVisible;
-    const reset = { startupVisible: false, adVisible: false, loaded: false, returning: true, retrying: false };
+    const reset = { startupVisible: false, startupError: '', canRetry: false, adVisible: false, loaded: false, returning: true };
     const restore = () => {
       if (this._unloaded) return;
       if (this._hidden) {
@@ -142,7 +165,9 @@ Page(deviceLayout.wrap({
       launchAd.restore(app, { fail: () => {
         if (this._unloaded) return;
         this._finished = false;
-        this.setData({ startupVisible: true, returning: false, retrying: true });
+        this.setData({
+          startupVisible: true, startupError: '页面暂时无法打开，请重试', returning: false, canRetry: true
+        });
       } });
     };
     // Remove the rendered ad and controls before starting the page transition.

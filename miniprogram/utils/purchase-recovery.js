@@ -15,6 +15,17 @@ function readAll(app, familyId) {
       .map(item => Object.assign({}, item));
   } catch (error) { return []; }
 }
+function readAccount(app) {
+  const current = scope(app);
+  const prefix = 'youpu_purchase:' + current + ':';
+  const families = new Set(['']);
+  try {
+    for (const key of wx.getStorageInfoSync().keys || []) {
+      if (key.startsWith(prefix)) families.add(key.slice(prefix.length));
+    }
+  } catch (error) { /* Server-side pending orders are still available. */ }
+  return [...families].flatMap(familyId => readAll(app, familyId)).sort((left, right) => left.createdAt - right.createdAt);
+}
 function read(app, familyId) { const items = readAll(app, familyId); return items[items.length - 1] || null; }
 function save(app, context, newRequest) {
   if (scope(app) !== context.scope) return false;
@@ -37,4 +48,4 @@ function clear(app, context) {
     else wx.removeStorageSync(key(context));
   } catch (error) { /* A later visit can retry recovery. */ }
 }
-module.exports = { scope, read, readAll, save, clear };
+module.exports = { scope, read, readAccount, readAll, save, clear };

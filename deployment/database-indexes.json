@@ -2,6 +2,8 @@
   "schemaVersion": 14,
   "indexes": {
     "users": [
+      { "name": "status_personal_expiry", "fields": [{ "field": "status", "order": "asc" }, { "field": "personalProExpiresAt", "order": "asc" }] },
+      { "name": "status_personal_lifetime", "fields": [{ "field": "status", "order": "asc" }, { "field": "personalProLifetime", "order": "asc" }] },
       { "name": "openid_unique", "unique": true, "sparse": true, "fields": [{ "field": "openid", "order": "asc" }] },
       { "name": "status_created", "fields": [{ "field": "status", "order": "asc" }, { "field": "createdAt", "order": "desc" }] },
       { "name": "created_id_desc", "fields": [{ "field": "createdAt", "order": "desc" }, { "field": "_id", "order": "desc" }] },
@@ -137,11 +139,14 @@
       { "name": "family_id", "fields": [{ "field": "redeemedFamilyId", "order": "asc" }, { "field": "_id", "order": "asc" }] }
     ],
     "membership_redemptions": [
+      { "name": "actor_created_id", "fields": [{ "field": "redeemedBy", "order": "asc" }, { "field": "createdAt", "order": "desc" }, { "field": "_id", "order": "desc" }] },
       { "name": "created_id_desc", "fields": [{ "field": "createdAt", "order": "desc" }, { "field": "_id", "order": "desc" }] },
       { "name": "actor_family_created_id", "fields": [{ "field": "redeemedBy", "order": "asc" }, { "field": "familyId", "order": "asc" }, { "field": "createdAt", "order": "desc" }, { "field": "_id", "order": "desc" }] },
       { "name": "family_created_id", "fields": [{ "field": "familyId", "order": "asc" }, { "field": "createdAt", "order": "desc" }, { "field": "_id", "order": "desc" }] }
     ],
     "membership_grants": [
+      { "name": "family_status_id", "fields": [{ "field": "familyId", "order": "asc" }, { "field": "status", "order": "asc" }, { "field": "_id", "order": "asc" }] },
+      { "name": "personal_account_status_id", "fields": [{ "field": "scope", "order": "asc" }, { "field": "accountKey", "order": "asc" }, { "field": "status", "order": "asc" }, { "field": "_id", "order": "asc" }] },
       { "name": "order_unique", "unique": true, "fields": [{ "field": "orderId", "order": "asc" }] },
       { "name": "family_status_paid", "fields": [{ "field": "familyId", "order": "asc" }, { "field": "status", "order": "asc" }, { "field": "paidAt", "order": "asc" }] }
     ],

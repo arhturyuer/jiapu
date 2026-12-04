@@ -132,7 +132,7 @@ test('导航高度同步只触发一次现有图谱重测，保留缩放并忽�
   assert.equal(page.data.navigationHeight, 91);
 });
 
-test('示例、认识有谱和修谱指南按页面栈返回，直接打开使用统一首页图标', t => {
+test('示例、认识有谱、修谱指南和关于有谱按页面栈返回，直接打开使用统一首页图标', t => {
   const { value, definition } = component(t);
   const visited = [];
   let stack = [{}];
@@ -142,7 +142,7 @@ test('示例、认识有谱和修谱指南按页面栈返回，直接打开使�
     navigateBack: options => visited.push({ type: 'back', ...options }),
     switchTab: options => visited.push({ type: 'home', ...options }) };
   const read = file => fs.readFileSync(path.resolve(__dirname, '../miniprogram', file), 'utf8');
-  for (const name of ['example', 'share-intro', 'guides']) {
+  for (const name of ['example', 'share-intro', 'guides', 'about']) {
     const template = read('pages/' + name + '/index.wxml');
     assert.match(template, /<page-navigation\b[^>]*\bback\b/);
     assert.doesNotMatch(template, /<page-navigation\b[^>]*\bhome\b/);
@@ -159,6 +159,9 @@ test('示例、认识有谱和修谱指南按页面栈返回，直接打开使�
       definition.pageLifetimes.hide.call(value);
     }
   }
+  const about = JSON.parse(read('pages/about/index.json'));
+  assert.equal(about.navigationStyle, 'custom');
+  assert.equal(about.usingComponents['page-navigation'], '/components/page-navigation/index');
   const navigation = read('components/page-navigation/index.wxml');
   assert.doesNotMatch(navigation, /⌂/);
   assert.match(navigation, /wx:if="\{\{home \|\| !canGoBack\}\}" class="navigation-home-icon" src="\/images\/icons\/navigation-home.svg"/);
@@ -276,7 +279,7 @@ test('首页仅在标题启用切谱，操作区与示例分享保持各自契�
   assert.equal((tree.match(/bindtitleswitch="openFamilySheet"/g) || []).length, 1);
   assert.doesNotMatch(tree, /class="family-switch"/);
   assert.match(tree, /class="family-option-copy"[\s\S]*class="family-option-name">\{\{item.name\}\}/);
-  assert.match(tree, /open-type="share" data-forward-view="full"><text[^>]*>转发<\/text><\/button>/);
+  assert.doesNotMatch(tree, /open-type="share"|data-forward-view/);
   const navigation = read('components/page-navigation/index.wxml');
   assert.match(navigation, /wx:if="\{\{titleSwitchable\}\}"[\s\S]*bindtap="switchTitle"[\s\S]*aria-label="\{\{title \+ '，切换家谱'\}\}"/);
   assert.match(navigation, /<text wx:else class="navigation-title"/);

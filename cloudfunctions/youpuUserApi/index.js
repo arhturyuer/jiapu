@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const domain = require('./domain');
 const personDate = require('./person-date');
 const commerce = require('./commerce');
+const membershipSettlement = require('./membership-settlement');
 const membershipRedemption = require('./membership-redemption');
 const jobDispatcher = require('./job-dispatcher');
 const subscriptionNotification = require('./subscription-notification');
@@ -272,7 +273,7 @@ const familyCopyService = familyCopy.createService({
 
 const pdfService = pdfExport.createService({
   db, cloud, assert, getOpenid, requireActiveUser, requireMembership, mutate,
-  entitlement: commerce.entitlementFromFamily, dispatchJob: jobDispatcher.dispatchJob,
+  entitlement: async (family, scope, openid) => commerce.effectiveEntitlement(await ensureUser(openid, scope), family), dispatchJob: jobDispatcher.dispatchJob,
   posterCode: async task => {
     const envVersion = process.env.STAGING_ACCOUNT_RESET_ENABLED === '1' ? 'develop' : 'release';
     if (task.source === 'example') return examplesGetMiniCode({ slug: task.slug, viewMode: 'full', envVersion });
@@ -1542,7 +1543,8 @@ async function familyList(event) {
     const family = familiesById.get(membership.familyId);
     if (!family || !['active', 'archived'].includes(family.status)) continue;
     if (!event.includeArchived && family.status !== 'active') continue;
-    families.push(publicFamily(family, domain.effectiveFamilyRole(family, membership)));
+    families.push({ ...publicFamily(family, domain.effectiveFamilyRole(family, membership)),
+      effectiveMembership: commerce.effectiveEntitlement(user, family) });
   }
   return { families: families, nextCursor: page.nextCursor, hasMore: page.hasMore };
 }
@@ -3279,7 +3281,8 @@ function paymentMode() {
 function publicOrder(order) {
   return {
     orderId: order._id,
-    familyId: order.familyId,
+    scope: commerce.membershipScope(order),
+    familyId: order.familyId || '',
     familyName: order.familyName || '',
     productId: order.productId,
     productName: order.productName || '',
@@ -3300,13 +3303,14 @@ function publicOrder(order) {
   };
 }
 
-async function membershipCatalog() {
+async function membershipCatalog(event) {
   const openid = getOpenid();
   await requireActiveUser(openid);
   return {
-    products: commerce.catalog().map(commerce.publicProduct),
+    products: commerce.catalog().map(item => commerce.publicProduct(commerce.scopedProduct(item, commerce.membershipScope(event)))),
+    checkoutEnabled: commerce.checkoutMode(process.env, cloud.sharedTest) === (commerce.membershipScope(event) === 'personal' ? 'personal' : 'legacy'),
     rules: {
-      scope: 'family',
+      scope: commerce.membershipScope(event),
       autoRenew: false,
       transferable: false,
       freeHistoryLimit: 20,
@@ -3317,18 +3321,27 @@ async function membershipCatalog() {
   };
 }
 
-const redemptionService = membershipRedemption.createService({ db, assert, commerce, getOpenid, requireActiveUser, requireMembership, ACTIVE_ROLES, mutate, maybeGet });
+const redemptionService = membershipRedemption.createService({ db, assert, commerce, getOpenid, requireActiveUser, requireMembership, ACTIVE_ROLES, mutate, maybeGet, sharedTest: cloud.sharedTest });
 
 async function membershipStatus(event) {
   const openid = getOpenid();
-  await requireActiveUser(openid);
+  const user = await requireActiveUser(openid);
+  const personal = commerce.entitlementFromUser(user);
+  const isPersonal = commerce.membershipScope(event) === 'personal';
+  const checkoutEnabled = commerce.checkoutMode(process.env, cloud.sharedTest) === (isPersonal ? 'personal' : 'legacy');
+  if (isPersonal && !event.familyId) {
+    return { personalMembership: personal, membership: personal, checkoutEnabled,
+      canPurchase: checkoutEnabled && !personal.lifetime, canBackup: false };
+  }
   const access = await requireMembership(event.familyId, ACTIVE_ROLES, db, openid, { allowArchived: true });
-  const membership = commerce.entitlementFromFamily(access.family);
+  const legacyMembership = commerce.entitlementFromFamily(access.family);
+  const effectiveMembership = commerce.effectiveEntitlement(user, access.family);
   return {
     family: publicFamily(access.family, access.membership.role),
-    membership: membership,
-    canPurchase: access.family.status === 'active' && !membership.lifetime,
-    canBackup: access.membership.role === 'admin' && membership.active
+    membership: isPersonal ? effectiveMembership : legacyMembership,
+    personalMembership: personal, effectiveMembership, checkoutEnabled,
+    canPurchase: isPersonal ? checkoutEnabled && !personal.lifetime : access.family.status === 'active' && !legacyMembership.lifetime,
+    canBackup: access.membership.role === 'admin' && effectiveMembership.active
   };
 }
 
@@ -3454,6 +3467,11 @@ async function paymentClientCompleted(event) {
 async function paymentCreateOrder(event) {
   const openid = getOpenid();
   const user = await requireActiveUser(openid);
+  const scope = commerce.membershipScope(event);
+  assert(event.scope === undefined || event.scope === scope, 'INVALID_INPUT', '会员类型无效');
+  assert(scope === 'family' || !event.familyId, 'INVALID_INPUT', '个人会员无需选择家谱');
+  const familyId = scope === 'family' ? event.familyId : '';
+  const matchesOrder = order => commerce.membershipScope(order) === scope && (order.familyId || '') === familyId && order.productId === event.productId;
   const requestId = cleanText(event.requestId, 80);
   assert(requestId, 'REQUEST_ID_REQUIRED', '请求缺少幂等标识，请刷新页面后重试');
   const existing = await maybeGet(db, 'idempotency_records', idempotencyId(openid, 'payment.createOrder', requestId));
@@ -3461,15 +3479,17 @@ async function paymentCreateOrder(event) {
     const result = existing.result || {};
     const order = await mustGet(db, 'payment_orders', result.order && result.order.orderId, 'PAYMENT_ORDER_NOT_FOUND', '原订单不存在，请联系客服查单');
     assert(order.payerUserId === user._id, 'NO_PERMISSION', '不能处理其他用户的订单');
-    assert(order.familyId === event.familyId && order.productId === event.productId, 'PAYMENT_REQUEST_MISMATCH', '原购买请求与当前选择不一致');
+    assert(matchesOrder(order), 'PAYMENT_REQUEST_MISMATCH', '原购买请求与当前选择不一致');
     return Object.assign({}, result, { order: publicOrder(order) });
   }
   assert(event.recoveryOnly !== true, 'PAYMENT_CREATION_PENDING', '原购买请求尚未查询到结果，请稍后核验或联系客服');
-  const access = await requireMembership(event.familyId, ACTIVE_ROLES, db, openid);
-  const item = commerce.product(event.productId);
-  assert(item, 'PAYMENT_PRODUCT_INVALID', '所选会员商品不存在或已下架');
-  const currentMembership = commerce.entitlementFromFamily(access.family);
-  assert(!currentMembership.lifetime, 'MEMBERSHIP_ALREADY_LIFETIME', '这份家谱已经是永久会员');
+  commerce.assertCheckout(scope, commerce.checkoutMode(process.env, cloud.sharedTest), assert);
+  const family = scope === 'family' ? (await requireMembership(familyId, ACTIVE_ROLES, db, openid)).family : null;
+  const product = commerce.product(event.productId);
+  assert(product, 'PAYMENT_PRODUCT_INVALID', '所选会员商品不存在或已下架');
+  const item = commerce.scopedProduct(product, scope);
+  const currentMembership = family ? commerce.entitlementFromFamily(family) : commerce.entitlementFromUser(user);
+  assert(!currentMembership.lifetime, 'MEMBERSHIP_ALREADY_LIFETIME', family ? '这份家谱已经是永久会员' : '本人已开通永久会员');
   const profile = commerce.paymentProfile(paymentMode());
   const session = profile.external ? await code2Session(event.loginCode, openid) : { sessionKey: 'staging-mock-session-key' };
   const monthStart = new Date();
@@ -3481,7 +3501,7 @@ async function paymentCreateOrder(event) {
   const appKey = profile.external ? String(process.env.VP_APP_KEY || '') : 'staging-mock-app-key';
   assert(offerId && appKey, 'PAYMENT_NOT_CONFIGURED', '虚拟支付尚未完成服务端配置');
   const orderId = createTradeNumber();
-  const attach = JSON.stringify({ familyId: access.family._id, orderId: orderId });
+  const attach = JSON.stringify(family ? { familyId, orderId } : { scope, orderId });
   const signData = commerce.buildSignData({
     offerId: offerId,
     env: profile.env,
@@ -3497,10 +3517,14 @@ async function paymentCreateOrder(event) {
     signature: commerce.userSignature(signData, session.sessionKey)
   };
   const created = await mutate('payment.createOrder', event, openid, async function (transaction) {
+    if (!family) {
+      const actor = await mustGet(transaction, 'users', user._id, 'ACCOUNT_UNAVAILABLE', '账户当前不可用');
+      assert(!commerce.entitlementFromUser(actor).lifetime, 'MEMBERSHIP_ALREADY_LIFETIME', '本人已开通永久会员');
+    }
     await transaction.collection('payment_orders').doc(orderId).set({
       data: {
-        familyId: access.family._id,
-        familyName: access.family.name || '',
+        scope,
+        ...(family ? { familyId, familyName: family.name || '' } : {}),
         payerUserId: user._id,
         productId: item.productId,
         productName: item.name,
@@ -3517,59 +3541,16 @@ async function paymentCreateOrder(event) {
         expiresAt: new Date(Date.now() + 30 * 60 * 1000)
       }
     });
-    return { order: publicOrder(Object.assign({ _id: orderId }, item, { productName: item.name, familyId: access.family._id, familyName: access.family.name, status: 'pending' })), payData: payData, mock: !profile.external };
+    return { order: publicOrder(Object.assign({ _id: orderId }, item, { productName: item.name, scope, familyId, familyName: family && family.name, status: 'pending' })), payData: payData, mock: !profile.external };
   });
-  assert(created.order && created.order.familyId === event.familyId && created.order.productId === event.productId, 'PAYMENT_REQUEST_MISMATCH', '原购买请求与当前选择不一致');
+  assert(created.order && matchesOrder(created.order), 'PAYMENT_REQUEST_MISMATCH', '原购买请求与当前选择不一致');
   return created;
 }
 
 async function fulfillOrderTransaction(transaction, order, wxOrderId, paidAt) {
-  const grantId = 'grant_' + order._id;
-  const priorGrant = await maybeGet(transaction, 'membership_grants', grantId);
+  const priorGrant = await maybeGet(transaction, 'membership_grants', 'grant_' + order._id);
   if (priorGrant && priorGrant.status === 'active') return;
-  const family = await mustGet(transaction, 'families', order.familyId, 'FAMILY_NOT_FOUND', '订单对应的家谱不存在');
-  const now = paidAt instanceof Date ? paidAt : new Date(paidAt || Date.now());
-  let startsAt = now;
-  let endsAt = null;
-  if (!order.lifetime) {
-    const currentExpiry = family.proExpiresAt ? new Date(family.proExpiresAt) : null;
-    if (currentExpiry && currentExpiry.getTime() > startsAt.getTime()) startsAt = currentExpiry;
-    endsAt = new Date(startsAt.getTime() + Number(order.durationDays || 0) * 24 * 60 * 60 * 1000);
-  }
-  await transaction.collection('membership_grants').doc(grantId).set({
-    data: {
-      familyId: order.familyId,
-      orderId: order._id,
-      recordType: 'payment',
-      productId: order.productId,
-      durationDays: Number(order.durationDays) || 0,
-      lifetime: Boolean(order.lifetime),
-      startsAt: startsAt,
-      endsAt: endsAt,
-      paidAt: now,
-      status: 'active',
-      createdAt: db.serverDate(),
-      updatedAt: db.serverDate()
-    }
-  });
-  await transaction.collection('families').doc(order.familyId).update({
-    data: {
-      proLifetime: Boolean(family.proLifetime || order.lifetime),
-      proRevision: _.inc(1),
-      proExpiresAt: family.proLifetime || order.lifetime ? _.remove() : endsAt,
-      proUpdatedAt: db.serverDate(),
-      updatedAt: db.serverDate()
-    }
-  });
-  await transaction.collection('payment_orders').doc(order._id).update({
-    data: {
-      status: 'fulfilled',
-      wxOrderId: wxOrderId,
-      paidAt: now,
-      fulfilledAt: db.serverDate(),
-      updatedAt: db.serverDate()
-    }
-  });
+  await membershipSettlement.deliver(db, transaction, order, wxOrderId, paidAt);
 }
 
 async function paymentMockComplete(event) {
@@ -3585,7 +3566,7 @@ async function paymentMockComplete(event) {
     await fulfillOrderTransaction(transaction, Object.assign({ _id: orderId }, order), 'mock_' + orderId, new Date());
     await transaction.collection('payment_events').doc('mock_deliver_' + orderId).set({ data: {
       type: 'xpay_goods_deliver_notify', wxOrderId: 'mock_' + orderId, orderId: orderId,
-      familyId: order.familyId, status: 'applied', source: 'staging_mock', createdAt: db.serverDate()
+      scope: commerce.membershipScope(order), ...(order.familyId ? { familyId: order.familyId } : {}), status: 'applied', source: 'staging_mock', createdAt: db.serverDate()
     } });
     return { order: publicOrder(Object.assign({}, order, { _id: orderId, status: 'fulfilled', wxOrderId: 'mock_' + orderId, paidAt: new Date(), fulfilledAt: new Date() })) };
   });
@@ -3598,23 +3579,19 @@ async function paymentMockRefund(event) {
   const orderId = cleanText(event.orderId, 40);
   const previewOrder = await mustGet(db, 'payment_orders', orderId, 'PAYMENT_ORDER_NOT_FOUND', '订单不存在');
   assert(previewOrder.payerUserId === user._id, 'NO_PERMISSION', '不能处理其他用户的订单');
+  if (previewOrder.status === 'refunded') return { order: publicOrder(previewOrder) };
   assert(previewOrder.status === 'fulfilled', 'PAYMENT_NOT_REFUNDABLE', '当前订单不能模拟退款');
-  const previewFamily = await mustGet(db, 'families', previewOrder.familyId, 'FAMILY_NOT_FOUND', '家谱不存在');
-  const activeGrants = await listAll('membership_grants', { familyId: previewOrder.familyId, status: 'active' }, 50000);
+  const preview = await membershipSettlement.previewRefund(db, previewOrder);
   return mutate('payment.mockRefund', event, openid, async function (transaction) {
     const order = await mustGet(transaction, 'payment_orders', orderId, 'PAYMENT_ORDER_NOT_FOUND', '订单不存在');
     assert(order.payerUserId === user._id, 'NO_PERMISSION', '不能处理其他用户的订单');
+    if (order.status === 'refunded') return { order: publicOrder(order) };
     assert(order.status === 'fulfilled', 'PAYMENT_NOT_REFUNDABLE', '当前订单不能模拟退款');
-    const family = await mustGet(transaction, 'families', order.familyId, 'FAMILY_NOT_FOUND', '家谱不存在');
-    assert(Number(family.proRevision || 0) === Number(previewFamily.proRevision || 0), 'MEMBERSHIP_RETRY', '会员权益发生变化，请重试退款');
-    const grant = await mustGet(transaction, 'membership_grants', 'grant_' + orderId, 'MEMBERSHIP_GRANT_NOT_FOUND', '会员发放记录不存在');
-    await transaction.collection('membership_grants').doc(grant._id).update({ data: { status: 'refunded', refundedAt: db.serverDate(), updatedAt: db.serverDate() } });
-    const entitlement = commerce.recomputeEntitlement(activeGrants.filter(function (item) { return item._id !== grant._id; }), new Date());
-    await transaction.collection('families').doc(order.familyId).update({ data: { proLifetime: entitlement.lifetime, proExpiresAt: entitlement.expiresAt || _.remove(), proRevision: _.inc(1), proUpdatedAt: db.serverDate(), updatedAt: db.serverDate() } });
-    await transaction.collection('payment_orders').doc(orderId).update({ data: { status: 'refunded', refundedAt: db.serverDate(), updatedAt: db.serverDate() } });
+    const entitlement = await membershipSettlement.refund(db, transaction, order, preview, {},
+      unchanged => assert(unchanged, 'MEMBERSHIP_RETRY', '会员权益发生变化，请重试退款'));
     await transaction.collection('payment_events').doc('mock_refund_' + orderId).set({ data: {
       type: 'xpay_refund_notify', wxOrderId: order.wxOrderId || ('mock_' + orderId), orderId: orderId,
-      familyId: order.familyId, status: 'applied', source: 'staging_mock', createdAt: db.serverDate()
+      scope: commerce.membershipScope(order), ...(order.familyId ? { familyId: order.familyId } : {}), status: 'applied', source: 'staging_mock', createdAt: db.serverDate()
     } });
     return { order: publicOrder(Object.assign({}, order, { _id: orderId, status: 'refunded', refundedAt: new Date() })), membership: entitlement };
   });
@@ -3694,7 +3671,7 @@ async function paymentReconcileNow(event) {
 async function paymentListMine(event) {
   const openid = getOpenid();
   const user = await requireActiveUser(openid);
-  const familyId = cleanText(event && event.familyId, 80);
+  const familyId = commerce.membershipScope(event) === 'personal' ? '' : cleanText(event && event.familyId, 80);
   const pageSize = Math.max(1, Math.min(Math.floor(Number(event && event.pageSize) || 10), 50));
   const requestedOffset = Number(event && event.cursor);
   const unresolvedOnly = event && event.unresolvedOnly === true;
@@ -3737,9 +3714,9 @@ function publicActivity(item) {
 
 async function familyActivityList(event) {
   const openid = getOpenid();
-  await requireActiveUser(openid);
+  const user = await requireActiveUser(openid);
   const access = await requireMembership(event.familyId, ACTIVE_ROLES, db, openid, { allowArchived: true });
-  const entitlement = commerce.entitlementFromFamily(access.family);
+  const entitlement = commerce.effectiveEntitlement(user, access.family);
   const size = entitlement.active ? Math.max(1, Math.min(Number(event.pageSize) || 30, 50)) : 20;
   const action = cleanText(event.action, 80);
   const actorId = cleanText(event.actorId, 80);
@@ -3799,7 +3776,7 @@ async function familyBackupCreate(event) {
   const openid = getOpenid();
   const user = await requireActiveUser(openid);
   const access = await requireMembership(event.familyId, ['admin'], db, openid);
-  assert(commerce.entitlementFromFamily(access.family).active, 'MEMBERSHIP_REQUIRED', '完整家庭备份是会员权益，请先开通会员');
+  assert(commerce.effectiveEntitlement(user, access.family).active, 'MEMBERSHIP_REQUIRED', '资料备份是家谱会员权益，请先开通会员');
   const existing = await db.collection('export_tasks').where({ familyId: access.family._id, kind: 'family_backup' }).limit(30).get();
   const tasks = existing.data || [];
   assert(!tasks.some(function (task) { return ['pending', 'processing'].includes(task.status); }), 'BACKUP_IN_PROGRESS', '这份家谱已有备份正在生成');
@@ -3810,6 +3787,7 @@ async function familyBackupCreate(event) {
   const task = await mutate('family.backup.create', event, openid, async function (transaction) {
     const lockedAccess = await requireMembership(access.family._id, ['admin'], transaction, openid);
     const lockedFamily = lockedAccess.family;
+    assert(commerce.effectiveEntitlement(await ensureUser(openid, transaction), lockedFamily).active, 'MEMBERSHIP_REQUIRED', '资料备份是家谱会员权益，请先开通会员');
     assert(!lockedFamily.backupTaskId, 'BACKUP_IN_PROGRESS', '这份家谱已有备份正在生成');
     assert(!lockedFamily.lastBackupCompletedAt || Date.now() - new Date(lockedFamily.lastBackupCompletedAt).getTime() >= 7 * 24 * 60 * 60 * 1000, 'BACKUP_COOLDOWN', '完整备份每 7 天可生成一次');
     const taskId = 'fexp_' + randomToken(18);
@@ -3835,21 +3813,21 @@ async function familyBackupCreate(event) {
 
 async function familyBackupStatus(event) {
   const openid = getOpenid();
-  await requireActiveUser(openid);
+  const user = await requireActiveUser(openid);
   const task = await mustGet(db, 'export_tasks', cleanText(event.taskId, 80), 'BACKUP_NOT_FOUND', '家庭备份任务不存在');
   const access = await requireMembership(task.familyId, ['admin'], db, openid, { allowArchived: true });
   assert(task.kind === 'family_backup', 'BACKUP_NOT_FOUND', '家庭备份任务不存在');
-  assert(commerce.entitlementFromFamily(access.family).active, 'MEMBERSHIP_REQUIRED', '完整家庭备份是会员权益，请先开通会员');
+  assert(commerce.effectiveEntitlement(user, access.family).active, 'MEMBERSHIP_REQUIRED', '资料备份是家谱会员权益，请先开通会员');
   return publicBackupTask(task);
 }
 
 async function familyBackupPartUrl(event) {
   const openid = getOpenid();
-  await requireActiveUser(openid);
+  const user = await requireActiveUser(openid);
   const task = await mustGet(db, 'export_tasks', cleanText(event.taskId, 80), 'BACKUP_NOT_FOUND', '家庭备份任务不存在');
   const access = await requireMembership(task.familyId, ['admin'], db, openid, { allowArchived: true });
   assert(task.kind === 'family_backup' && task.status === 'completed', 'BACKUP_NOT_READY', '家庭备份尚未生成完成');
-  assert(commerce.entitlementFromFamily(access.family).active, 'MEMBERSHIP_REQUIRED', '完整家庭备份是会员权益，请先开通会员');
+  assert(commerce.effectiveEntitlement(user, access.family).active, 'MEMBERSHIP_REQUIRED', '资料备份是家谱会员权益，请先开通会员');
   assert(task.expiresAt && new Date(task.expiresAt).getTime() > Date.now(), 'BACKUP_EXPIRED', '家庭备份领取时间已结束，请重新生成');
   const index = Math.max(0, Number(event.partIndex) || 0);
   const part = (task.parts || [])[index];

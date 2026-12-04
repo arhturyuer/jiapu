@@ -18,6 +18,7 @@ function publicCode(row, now) {
     productId: row.productId, productName: row.productName, durationDays: row.durationDays,
     lifetime: row.lifetime, note: row.note || '', status: codeStatus(row, now || new Date()),
     expiresAt: row.expiresAt || null, createdAt: row.createdAt, redeemedAt: row.redeemedAt || null,
+    redeemedScope: row.redeemedScope || (row.redeemedAt ? 'family' : ''),
     redeemedFamilyId: row.redeemedFamilyId || '', revokedAt: row.revokedAt || null
   };
 }
@@ -25,7 +26,8 @@ function publicRecord(row, type) {
   const redemption = type === 'redemption';
   return {
     _id: row._id, recordId: type + ':' + row._id, recordType: type,
-    orderId: redemption ? '' : row._id, familyId: row.familyId, familyName: row.familyName || '',
+    scope: row.scope === 'personal' ? 'personal' : 'family',
+    orderId: redemption ? '' : row._id, familyId: row.familyId || '', familyName: row.familyName || '',
     productId: row.productId, productName: row.productName || '',
     priceCents: redemption ? null : Number(row.priceCents) || 0,
     status: redemption ? 'fulfilled' : row.status, createdAt: row.createdAt,

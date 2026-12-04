@@ -1,5 +1,6 @@
 const cloud = require('wx-server-sdk');
 const redemptionCodes = require('./redemption-codes');
+const commerce = require('./commerce');
 const crypto = require('crypto');
 const participation = require('./participation');
 const exampleValidation = require('./example-validation');
@@ -386,22 +387,24 @@ async function page(collectionName, where, event, sortField) {
   };
 }
 
-async function pageById(collectionName, where, event) {
+async function pageById(collectionName, where, event, fields) {
   const pageSize = Math.max(1, Math.min(Number(event.pageSize) || 20, 50));
   const cursor = cleanText(event.cursor, 80);
   const condition = Object.assign({}, where || {});
   if (cursor) condition._id = _.gt(cursor);
-  const result = await db.collection(collectionName)
-    .where(condition)
+  let query = db.collection(collectionName).where(condition);
+  if (fields) query = query.field(fields);
+  const result = await query
     .orderBy('_id', 'asc')
     .limit(pageSize + 1)
     .get();
-  let items = result.data || [];
+  if (fields) assert(Array.isArray(result.data), 'INVALID_QUERY_RESULT', '列表读取结果不完整');
+  const items = result.data || [];
   const hasMore = items.length > pageSize;
-  items = items.slice(0, pageSize);
+  const pageItems = items.slice(0, pageSize);
   return {
-    items: items,
-    nextCursor: hasMore && items.length ? items[items.length - 1]._id : '',
+    items: pageItems,
+    nextCursor: hasMore ? pageItems[pageItems.length - 1]._id : '',
     hasMore: hasMore
   };
 }
@@ -876,9 +879,11 @@ async function commerceSummary(event, context) {
   const refundCents = refunded.reduce(function (sum, item) { return sum + Number(item.priceCents || 0); }, 0);
   const sku = {};
   paidOrders.forEach(function (item) { if (!sku[item.productId]) sku[item.productId] = { productId: item.productId, name: item.productName || item.productId, orders: 0, gmvCents: 0 }; sku[item.productId].orders += 1; sku[item.productId].gmvCents += Number(item.priceCents || 0); });
-  const [lifetimeFamilies, fixedFamilies] = await Promise.all([
+  const [lifetimeFamilies, fixedFamilies, lifetimeAccounts, fixedAccounts] = await Promise.all([
     db.collection('families').where({ status: 'active', proLifetime: true }).count(),
-    db.collection('families').where({ status: 'active', proExpiresAt: _.gt(now) }).count()
+    db.collection('families').where({ status: 'active', proExpiresAt: _.gt(now) }).count(),
+    db.collection('users').where({ status: 'active', personalProLifetime: true }).count(),
+    db.collection('users').where({ status: 'active', personalProExpiresAt: _.gt(now) }).count()
   ]);
   const limitCents = 10000000; const ratio = Math.round(gmvCents / limitCents * 1000) / 10;
   return {
@@ -886,11 +891,41 @@ async function commerceSummary(event, context) {
     orderCount: orders.length, fulfilledCount: fulfilled.length, refundedCount: refunded.length,
     conversionRate: orders.length ? Math.round(fulfilled.length / orders.length * 1000) / 10 : 0,
     activeMemberFamilies: Number(lifetimeFamilies.total || 0) + Number(fixedFamilies.total || 0),
+    activePersonalMembers: Number(lifetimeAccounts.total || 0) + Number(fixedAccounts.total || 0),
     monthlyLimitCents: limitCents, monthlyLimitPercent: ratio,
     alertLevel: ratio >= 100 ? 100 : ratio >= 90 ? 90 : ratio >= 80 ? 80 : 0,
     sku: Object.keys(sku).map(function (key) { return sku[key]; }),
     generatedAt: now.toISOString()
   };
+}
+
+async function exportCoverAdMembers(event, context) {
+  const operator = await requireOperator(context, ['super_admin']);
+  const generatedAt = new Date();
+  const openids = new Set();
+  const fields = { _id: true, openid: true, personalProLifetime: true, personalProExpiresAt: true };
+  let cursor = '';
+  do {
+    let page;
+    try {
+      page = await pageById('users', { status: 'active' }, { pageSize: 50, cursor }, fields);
+    } catch {
+      throw new OpsError('COVER_AD_EXPORT_FAILED', '读取会员权益失败，请重新导出');
+    }
+    for (const user of page.items) {
+      if (!commerce.entitlementFromUser(user, generatedAt).active) continue;
+      assert(typeof user.openid === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(user.openid),
+        'COVER_AD_INVALID_OPENID', '存在无法导出的会员微信标识，请核查账号数据');
+      openids.add(user.openid);
+    }
+    cursor = page.nextCursor;
+  } while (cursor);
+
+  const count = openids.size;
+  const csv = count ? '\uFEFFOpenID\r\n' + Array.from(openids).sort().join('\r\n') + '\r\n' : '';
+  await writeOpsAudit(db, operator, 'ops.commerce.coverAd.export', 'cover_ad', '', '',
+    `导出封面广告会员屏蔽名单，共 ${count} 人`, event.requestId);
+  return { csv, count, generatedAt: generatedAt.toISOString() };
 }
 
 const growthService = growthModule.createService({ db, command: _, listAll, listByIds, maybeGet });
@@ -1981,6 +2016,7 @@ const handlers = {
   ...guideHandlers,
   'commerce.records': codeService.listRecords,
   'commerce.recordDetail': codeService.detail,
+  'commerce.coverAd.export': exportCoverAdMembers,
   'commerce.codes.generate': codeService.generate,
   'commerce.codes.list': codeService.list,
   'commerce.codes.reveal': codeService.reveal,

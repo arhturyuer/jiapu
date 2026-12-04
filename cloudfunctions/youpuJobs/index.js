@@ -10,6 +10,7 @@ const pdfExport = require('./pdf-export');
 const jobDispatcher = require('./job-dispatcher');
 const retentionCleanup = require('./retention-cleanup');
 const maintenanceBatch = require('./maintenance-batch');
+const { effectiveEntitlement } = require('./commerce');
 const guidesSeed = require('./guides-seed');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
@@ -320,6 +321,10 @@ async function anonymizeUser(request) {
     await transaction.collection('users').doc(user._id).update({
       data: {
         openid: _.remove(),
+        personalProLifetime: _.remove(),
+        personalProExpiresAt: _.remove(),
+        personalProRevision: _.inc(1),
+        personalProUpdatedAt: _.remove(),
         nickName: '',
         avatarAssetId: '',
         status: 'deleted',
@@ -816,29 +821,35 @@ async function processFamilyBackupTask(taskId) {
   const task = await claimExportTask(taskId, 'family_backup');
   if (!task) return { taskId: taskId, skipped: true, reason: 'already_claimed' };
   try {
-    const family = await maybeGet('families', task.familyId);
-    if (!hasActiveMembership(family)) throw new Error('家庭会员已失效，未生成完整备份');
+    await authorizeFamilyBackup(task);
     const result = await buildFamilyBackup(Object.assign({ _id: taskId }, task));
+    await authorizeFamilyBackup(task);
     await db.collection('export_tasks').doc(taskId).update({ data: { status: 'completed', progress: 100, parts: result.parts, unavailableMediaCount: result.unavailableMediaCount, completedAt: db.serverDate(), expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000), updatedAt: db.serverDate() } });
     await db.collection('families').doc(task.familyId).update({ data: { backupTaskId: '', lastBackupCompletedAt: db.serverDate(), updatedAt: db.serverDate() } });
     return { taskId: taskId, completed: true };
   } catch (error) {
-    await db.collection('export_tasks').doc(taskId).update({ data: { status: 'failed', failureMessage: String(error.message || '家庭备份生成失败').slice(0, 160), failedAt: db.serverDate(), updatedAt: db.serverDate() } });
+    await db.collection('export_tasks').doc(taskId).update({ data: { status: 'failed', failureMessage: String(error.message || '家庭备份生成失败').slice(0, 160), failedAt: db.serverDate(), expiresAt: db.serverDate(), updatedAt: db.serverDate() } });
     await db.collection('families').doc(task.familyId).update({ data: { backupTaskId: '', updatedAt: db.serverDate() } }).catch(function () {});
     return { taskId: taskId, completed: false };
   }
 }
 
-function hasActiveMembership(family, now) {
-  if (!family || family.status !== 'active') return false;
-  if (family.proLifetime) return true;
-  const expiresAt = family.proExpiresAt ? new Date(family.proExpiresAt) : null;
-  return Boolean(expiresAt && !Number.isNaN(expiresAt.getTime()) && expiresAt.getTime() > (now || Date.now()));
+async function authorizeFamilyBackup(task) {
+  const [family, user, memberships] = await Promise.all([
+    maybeGet('families', task.familyId),
+    maybeGet('users', task.userId),
+    db.collection('family_memberships').where({ familyId: task.familyId, userId: task.userId, status: 'active' }).limit(1).get()
+  ]);
+  if (!family || family.status !== 'active' || !user || user.status !== 'active' ||
+      !memberships.data[0] || effectiveFamilyRole(family, memberships.data[0]) !== 'admin' ||
+      !effectiveEntitlement(user, family).active) {
+    throw new Error('家谱管理员权限或会员权益已变化，未生成资料备份');
+  }
 }
 
 async function expireExportTasks() {
   const page = await db.collection('export_tasks').where({
-    status: _.in(['completed', 'download_issued']),
+    status: _.in(['completed', 'download_issued', 'failed']),
     expiresAt: _.lte(new Date())
   }).limit(50).get();
   const fileIds = [];
@@ -1095,7 +1106,6 @@ exports.main = async function (event) {
       const context = cloud.getWXContext() || {};
       if (triggerName || context.OPENID || context.UNIONID || context.UID) throw new Error('管理权迁移仅允许服务端运维调用');
       data = await ownershipMigration.run(request, process.env.TCB_ENV || process.env.SCF_NAMESPACE || context.ENV || process.env.JOB_FUNCTION_NAMESPACE);
-      if (!request.dryRun && !request.cursor) data.guideUpdated = await guidesSeed.refreshFamilyForward(db);
     }
     if (triggerName === (cloud.sharedTest ? cloud.sharedTest.timer : 'youpu-retention-maintenance')) {
       resolvedAction = 'maintenance.retention';

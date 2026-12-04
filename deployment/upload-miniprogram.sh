@@ -21,9 +21,10 @@ if [[ "${TARGET}" != "staging" && "${TARGET}" != "production" ]]; then
   exit 2
 fi
 
-"${NODE_BIN}" -e 'const c=require(process.argv[1]); for (const [version, area, fn] of [["develop","staging","youpuUserApiTest"],["trial","production","youpuUserApi"],["release","production","youpuUserApi"]]) { const r=c.resolveRuntimeEnvironment({getAccountInfoSync:()=>({miniProgram:{envVersion:version}})}); if(r.active!==area||r.environment.cloudEnv!=="cloud1-d5gs5yj4l283d9c6d"||r.environment.userApi!==fn) throw new Error("小程序函数路由不符合上传要求"); }' "${PROJECT_PATH}/miniprogram/config/env"
-
 DESCRIPTION="$("${NODE_BIN}" "${PROJECT_PATH}/deployment/verify-release-note.mjs" "${VERSION}")"
-"${WECHAT_CLI}" upload --project "${PROJECT_PATH}" --version "${VERSION}" --desc "${DESCRIPTION}"
+PACKAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/youpu-upload.XXXXXXXX")"
+trap 'rm -rf -- "${PACKAGE_DIR}"' EXIT
+"${NODE_BIN}" "${PROJECT_PATH}/deployment/prepare-miniprogram.mjs" "${TARGET}" "${PACKAGE_DIR}"
+"${WECHAT_CLI}" upload --project "${PACKAGE_DIR}" --version "${VERSION}" --desc "${DESCRIPTION}"
 
-echo "已上传同一运行时路由包：开发版连接 staging，体验版/正式版连接 production。"
+echo "已上传固定连接 ${TARGET} 的小程序包。"

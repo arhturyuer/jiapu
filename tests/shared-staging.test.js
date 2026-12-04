@@ -108,7 +108,9 @@ test('实包用户函数在接触生产数据之前拒绝错配和伪造身份�
   const { packageFunction } = await import('../deployment/shared-staging/package.mjs');
   const directory = mkdtempSync(join(tmpdir(), 'youpu-shared-unit-'));
   t.after(() => rmSync(directory, { force: true, recursive: true }));
-  const config = { bucket, testerHashes, bootstrapSecret: 'a'.repeat(64), dispatchSecret: 'b'.repeat(64) };
+  const otherOpenid = 'fictional-second-tester';
+  const otherHash = createHash('sha256').update(otherOpenid).digest('hex');
+  const config = { bucket, testerHashes: testerHashes + ',' + otherHash, bootstrapSecret: 'a'.repeat(64), dispatchSecret: 'b'.repeat(64) };
   const manifest = JSON.parse(readFileSync(packageFunction(settings.userName, directory, config)));
   assert.equal(manifest.functions[0].name, settings.userName);
   assert.equal(manifest.functions[0].envVariables.PAYMENT_MODE, 'mock');
@@ -177,18 +179,64 @@ test('实包用户函数在接触生产数据之前拒绝错配和伪造身份�
   assert.equal((await rawCollection('users').count()).total, 0);
   assert.equal((await rawCollection('test_users').count()).total, 1);
   assert.ok(visited.length && visited.every(name => name.startsWith('test_')));
+  const purchase = { scope: 'personal', productId: 'youpu_vip_30d', requestId: 'fixture-order' };
+  const order = await main({ type: 'payment.createOrder', ...purchase });
+  assert.equal(order.success, true, JSON.stringify(order));
+  assert.equal(order.data.mock, true);
+  assert.equal(order.data.order.familyId, '');
+  const orderId = order.data.order.orderId;
+  assert.equal((await main({ type: 'payment.createOrder', ...purchase })).data.order.orderId, orderId);
+  const paid = await main({ type: 'payment.mockComplete', orderId, requestId: 'fixture-paid' });
+  assert.equal(paid.data?.order.status, 'fulfilled', JSON.stringify(paid));
+  await main({ type: 'payment.mockComplete', orderId, requestId: 'fixture-paid-2' });
+  assert.equal(db.all('test_membership_grants').length, 1);
+  assert.equal((await main({ type: 'membership.status', scope: 'personal' })).data.membership.active, true);
+
   const family = await main({ type: 'family.create', name: '虚构家谱', startPerson: { name: '虚构人物', gender: 'male' }, requestId: 'fixture-family' });
   assert.equal(family.success, true, JSON.stringify(family));
   const familyId = family.data.family._id;
-  const order = await main({ type: 'payment.createOrder', productId: 'youpu_vip_30d', familyId, requestId: 'fixture-order' });
-  assert.equal(order.success, true, JSON.stringify(order));
-  assert.equal(order.data.mock, true);
-  const orderId = order.data.order.orderId;
-  const paid = await main({ type: 'payment.mockComplete', orderId, requestId: 'fixture-paid' });
-  assert.equal(paid.data?.order.status, 'fulfilled', JSON.stringify(paid));
+  const familyTwo = await main({ type: 'family.create', name: '虚构家谱乙', startPerson: { name: '虚构人物乙', gender: 'female' }, requestId: 'fixture-family-2' });
+  assert.equal(familyTwo.success, true, JSON.stringify(familyTwo));
+  const familyIdTwo = familyTwo.data.family._id;
+  const oldStart = await main({ type: 'payment.createOrder', familyId, productId: 'youpu_vip_30d', requestId: 'fixture-old-start' });
+  assert.equal(oldStart.code, 'MEMBERSHIP_UPDATE_REQUIRED');
+  const status = id => main({ type: 'membership.status', scope: 'personal', familyId: id });
+  assert.equal((await status(familyId)).data.membership.active, true);
+  assert.equal((await status(familyIdTwo)).data.membership.active, true);
+  for (let n = 0; n < 25; n += 1) {
+    db.put('test_audit_logs', 'fixture-log-' + n, { familyId, createdAt: new Date(Date.now() - n * 3600000) });
+  }
+  assert.equal((await main({ type: 'family.activity.list', familyId, pageSize: 30 })).data.membershipRequired, false);
+  assert.equal((await main({ type: 'family.backup.create', familyId, requestId: 'fixture-admin-backup' })).success, true);
+
+  context = { APPID: settings.appId, OPENID: otherOpenid };
+  const other = await main({ type: 'auth.login' });
+  assert.equal(other.success, true);
+  const otherId = other.data.user._id;
+  assert.equal((await status(familyId)).code, 'NO_FAMILY_ACCESS');
+  const viewerId = 'fm_' + createHash('sha256').update(familyId + ':' + otherOpenid).digest('hex').slice(0, 32);
+  db.put('test_family_memberships', viewerId, { familyId, userId: otherId, role: 'viewer', status: 'active' });
+  assert.equal((await status(familyId)).data.membership.active, false);
+  const free = await main({ type: 'family.activity.list', familyId, pageSize: 30 });
+  assert.equal(free.data.membershipRequired, true);
+  assert.equal(free.data.items.length, 20);
+  assert.equal((await main({ type: 'membership.listRecords', scope: 'personal' })).data.items.length, 0);
+  assert.equal((await main({ type: 'payment.getOrder', orderId })).code, 'NO_PERMISSION');
+  db.put('test_users', otherId, { ...db.get('test_users', otherId), personalProLifetime: true });
+  assert.equal((await main({ type: 'family.backup.create', familyId, requestId: 'fixture-viewer-backup' })).code, 'NO_PERMISSION');
+
+  context = { APPID: settings.appId, OPENID: openid };
   const refund = await main({ type: 'payment.mockRefund', orderId, requestId: 'fixture-refund' });
   assert.equal(refund.data?.order.status, 'refunded', JSON.stringify(refund));
+  assert.equal((await main({ type: 'payment.mockRefund', orderId, requestId: 'fixture-refund-retry' })).data.order.status, 'refunded');
+  assert.equal((await status(familyId)).data.membership.active, false);
   assert.equal(db.all('payment_orders').length, 0);
+
+  db.put('test_families', familyId, { ...db.get('test_families', familyId), proLifetime: true });
+  const inherited = await status(familyId);
+  assert.equal(inherited.data.membership.active, true);
+  assert.equal(inherited.data.personalMembership.active, false);
+  assert.equal((await status(familyIdTwo)).data.membership.active, false);
 
   const upload = await main({ type: 'media.prepare', kind: 'user_avatar', requestId: 'fixture-media' });
   assert.match(upload.data?.cloudPath, /^youpu-test\/staging\//);
@@ -209,7 +257,7 @@ test('实包用户函数在接触生产数据之前拒绝错配和伪造身份�
   assert.notEqual(reset.data.userId, login.data.user._id);
 });
 
-test('真实小程序 API 只尝试版本指定的函数，测试失败时禁止回退', async t => {
+test('仓库小程序 API 按微信版本选定函数，测试失败时禁止回退', async t => {
   const oldWx = global.wx;
   const oldApp = global.getApp;
   t.after(() => { global.wx = oldWx; global.getApp = oldApp; });
@@ -224,9 +272,14 @@ test('真实小程序 API 只尝试版本指定的函数，测试失败时禁止
     } }
   };
   const api = require('../miniprogram/utils/api');
-  for (const value of ['develop', 'future', 'trial', 'release']) {
+  for (const [value, code] of [
+    ['develop', 'TEST_RUNTIME_UNAVAILABLE'],
+    ['future', 'TEST_RUNTIME_UNAVAILABLE'],
+    ['trial', 'FUNCTION_NOT_FOUND'],
+    ['release', 'FUNCTION_NOT_FOUND']
+  ]) {
     version = value;
-    await assert.rejects(api.call('auth.login'), { code: ['develop', 'future'].includes(value) ? 'TEST_RUNTIME_UNAVAILABLE' : 'FUNCTION_NOT_FOUND' });
+    await assert.rejects(api.call('auth.login'), { code });
   }
   assert.deepEqual(calls, ['youpuUserApiTest', 'youpuUserApiTest', 'youpuUserApi', 'youpuUserApi']);
   version = 'future';

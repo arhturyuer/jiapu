@@ -91,6 +91,46 @@ function entitlementFromFamily(family, now) {
   };
 }
 
+function entitlementFromUser(user, now) {
+  const source = user && user.status !== 'deleted' ? user : {};
+  return entitlementFromFamily({ proLifetime: source.personalProLifetime, proExpiresAt: source.personalProExpiresAt }, now);
+}
+
+function effectiveEntitlement(user, family, now) {
+  const personal = entitlementFromUser(user, now);
+  const legacy = entitlementFromFamily(family, now);
+  if (!legacy.active || personal.lifetime) return personal;
+  if (!personal.active || legacy.lifetime) return legacy;
+  return personal.expiresAt >= legacy.expiresAt ? personal : legacy;
+}
+
+function membershipScope(record) {
+  return record && record.scope === 'personal' ? 'personal' : 'family';
+}
+
+function checkoutMode(env, sharedTest) {
+  if (['legacy', 'personal', 'paused'].includes(env.MEMBERSHIP_CHECKOUT_MODE)) return env.MEMBERSHIP_CHECKOUT_MODE;
+  return sharedTest ? 'personal' : 'legacy';
+}
+
+function assertCheckout(scope, mode, assert) {
+  assert(mode !== 'paused', 'MEMBERSHIP_CHECKOUT_PAUSED', '会员开通暂不可用，请稍后重试');
+  if (mode === 'personal') {
+    assert(scope === 'personal', 'MEMBERSHIP_UPDATE_REQUIRED', '请更新小程序后开通或兑换家谱会员');
+  } else {
+    assert(scope === 'family', 'MEMBERSHIP_NOT_AVAILABLE', '家谱会员暂未开放');
+  }
+}
+
+function scopedProduct(item, scope) {
+  return scope === 'personal' ? { ...item, name: item.name.replace('家庭', '家谱') } : item;
+}
+
+function grantPeriod(entitlement, item, paidAt) {
+  const startsAt = !item.lifetime && entitlement.expiresAt > paidAt ? entitlement.expiresAt : paidAt;
+  return { startsAt, endsAt: item.lifetime ? null : new Date(startsAt.getTime() + Number(item.durationDays || 0) * 86400000) };
+}
+
 function recomputeEntitlement(grants, now) {
   const current = now instanceof Date ? new Date(now.getTime()) : new Date(now || Date.now());
   const active = (grants || []).filter(function (grant) {
@@ -140,5 +180,12 @@ module.exports = {
   paySignature: paySignature,
   userSignature: userSignature,
   entitlementFromFamily: entitlementFromFamily,
+  entitlementFromUser,
+  effectiveEntitlement,
+  membershipScope,
+  checkoutMode,
+  assertCheckout,
+  scopedProduct,
+  grantPeriod,
   recomputeEntitlement: recomputeEntitlement
 };

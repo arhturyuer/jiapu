@@ -80,16 +80,6 @@
   gap: 20rpx;
 }
 
-.invite-help {
-  width: 520rpx;
-  margin-top: 12rpx;
-  color: #65706A;
-  font-size: var(--reading-font-12_5, 14px);
-  line-height: 1.5;
-  text-decoration: underline;
-  text-align: center;
-}
-
 .tree-toolbar {
   height: 112rpx;
   padding: 16rpx 24rpx;
@@ -132,24 +122,6 @@
   background: #FFFEFA;
   font-weight: 600;
 }
-
-.toolbar-share {
-  flex: none;
-  width: 88rpx;
-  margin: 0;
-  padding: 0;
-  height: 72rpx;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #245C4A;
-  background: #FFFEFA;
-  border: 2rpx solid #D8DED9;
-  border-radius: 20rpx;
-  font-size: var(--reading-font-14, 16px);
-  font-weight: 600;
-}
-
 
 .graph-viewport {
   position: relative;
@@ -746,27 +718,6 @@
   border-radius: 22rpx;
 }
 
-.action-cell-wide {
-  grid-column: 1 / -1;
-}
-
-.action-grid button.forward-person {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  max-width: none;
-  margin: 0;
-  align-items: flex-start;
-  text-align: left;
-  font: inherit;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.action-grid button.forward-person:not([disabled]) {
-  color: inherit;
-}
-
 .action-title {
   margin-bottom: 8rpx;
   font-weight: 600;
@@ -986,7 +937,6 @@
   width: 50px;
 }
 
-.tree-page.is-landscape .landscape-hidden,
 .tree-page.is-landscape .graph-help {
   display: none;
 }
@@ -1190,11 +1140,9 @@
   .tree-top-ad-membership { padding: 4px 2px; }
   .empty-action { width: 180px; }
   .empty-guide-actions { margin-top: 16px; gap: 10px; }
-  .invite-help { width: 260px; margin-top: 6px; }
   .tree-toolbar { height: 56px; padding: 8px 12px; gap: 8px; border-bottom: 1px solid rgba(36, 92, 74, 0.08); }
   .mode-switch { height: 36px; padding: 3px; border-radius: 10px; }
   .mode-item { height: 30px; padding: 0 6px; border-radius: 8px; }
-  .toolbar-share { width: 44px; height: 36px; border: 1px solid #D8DED9; border-radius: 10px; }
   .graph-viewport { height: calc(100vh - 56px); background-image: radial-gradient(rgba(36, 92, 74, 0.09) 0.5px, transparent 0.5px); background-size: 16px 16px; }
   .graph-controls { right: 12px; bottom: calc(103px + env(safe-area-inset-bottom)); gap: 5px; }
   .graph-control { width: 36px; height: 32px; border: 1px solid #D8DED9; border-radius: 9px; box-shadow: 0 3px 9px rgba(36, 59, 49, 0.09); }

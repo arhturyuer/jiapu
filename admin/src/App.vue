@@ -663,7 +663,8 @@ onMounted(bootstrap);
           <article class="dashboard-card"><span>本月 GMV</span><strong>{{ formatMoney(commerceStats.gmvCents) }}</strong><small>净收入 {{ formatMoney(commerceStats.netCents) }}</small></article>
           <article class="dashboard-card"><span>退款</span><strong>{{ formatMoney(commerceStats.refundCents) }}</strong><small>{{ commerceStats.refundedCount || 0 }} 笔退款订单</small></article>
           <article class="dashboard-card"><span>支付转化</span><strong>{{ commerceStats.conversionRate || 0 }}%</strong><small>{{ commerceStats.fulfilledCount || 0 }} / {{ commerceStats.orderCount || 0 }} 笔</small></article>
-          <article class="dashboard-card"><span>有效会员家庭</span><strong>{{ commerceStats.activeMemberFamilies || 0 }}</strong><small>期限与永久会员合计</small></article>
+          <article class="dashboard-card"><span>有效个人会员</span><strong>{{ commerceStats.activePersonalMembers || 0 }}</strong><small>期限与永久会员合计</small></article>
+          <article class="dashboard-card"><span>存量会员家谱</span><strong>{{ commerceStats.activeMemberFamilies || 0 }}</strong><small>期限与永久会员合计</small></article>
           <article class="dashboard-card" :class="{ attention: commerceStats.alertLevel }"><span>月支付额度</span><strong>{{ commerceStats.monthlyLimitPercent || 0 }}%</strong><small>上限 {{ formatMoney(commerceStats.monthlyLimitCents) }}<template v-if="commerceStats.alertLevel"> · 已触发 {{ commerceStats.alertLevel }}% 告警</template></small></article>
         </div>
         <div class="share-funnel-card"><div class="share-funnel-heading"><div><p class="eyebrow">SKU MIX</p><h2>本月商品结构</h2></div><small>价格由用户 API 服务端商品目录决定，后台不可修改。</small></div><div class="table-wrap"><table><thead><tr><th>商品</th><th>订单</th><th>GMV</th></tr></thead><tbody><tr v-for="item in commerceStats.sku || []" :key="item.productId"><td><strong>{{ item.name }}</strong><small>{{ item.productId }}</small></td><td>{{ item.orders }}</td><td>{{ formatMoney(item.gmvCents) }}</td></tr></tbody></table></div></div>

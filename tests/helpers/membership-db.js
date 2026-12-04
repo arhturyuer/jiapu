@@ -40,10 +40,13 @@ function createDatabase() {
   }
   function scope(current, transactional) {
     return { collection(name) {
-      function query(where = {}, orders = [], offset = 0, size = 100) {
+      function query(where = {}, orders = [], offset = 0, size = 100, fields) {
         return {
-          where: value => query(value, orders, offset, size), orderBy: (field, order) => query(where, [...orders, [field, order]], offset, size),
-          skip: value => query(where, orders, value, size), limit: value => query(where, orders, offset, value),
+          where: value => query(value, orders, offset, size, fields),
+          orderBy: (field, order) => query(where, [...orders, [field, order]], offset, size, fields),
+          skip: value => query(where, orders, value, size, fields),
+          limit: value => query(where, orders, offset, value, fields),
+          field: value => query(where, orders, offset, size, value),
           count: async () => ({ total: Array.from(current().entries()).filter(([key, row]) => key.startsWith(name + '/') && match(row, where)).length }),
           async update({ data }) {
             if (transactional) throw new Error('transaction queries unsupported');
@@ -68,7 +71,9 @@ function createDatabase() {
               return 0;
             });
             if (db.queryHook) await db.queryHook(name, where);
-            return { data: values.slice(offset, offset + size) };
+            const page = values.slice(offset, offset + size);
+            return { data: fields ? page.map(row => Object.fromEntries(Object.entries(row)
+              .filter(([key]) => key === '_id' ? fields._id !== false : fields[key]))) : page };
           }
         };
       }

@@ -44,7 +44,7 @@ function eligible(page, app) {
   return !page._pageHidden && !page._hidden && !page._unloaded && !page._launchGate
     && !data.loading && !data.loadError && !data.accountPending && data.currentFamily
     && data.nodes.length > 0 && !data.graphRendering && !data.isLandscape && !data.isCleanScreen
-    && !data.orientationChanging && !page._myMiniProgramTourActive && !page._myMiniProgramNotificationsActive && !page._graphGestureActive
+    && !data.orientationChanging && !page._myMiniProgramTourActive && !page._graphGestureActive
     && !page._gesturePending && !data.posterGenerating
     && !data.showMemberSheet && !data.showFamilySheet && !data.showPerspectiveSheet
     && !data.showChildOrderSheet && !data.showExportSheet;
@@ -239,7 +239,7 @@ function wrap(definition) {
   // lightweight timer handles asynchronous loading and layout completion.
   ['onGraphGestureState', 'switchFamily', 'toggleCleanScreen', 'togglePageOrientation', 'onPageResize',
     'openFamilySheet', 'showPerson', 'openMemberActions', 'openPerspectiveSheet', 'openChildOrderSheet',
-    'openShareSheet', 'openExportSheet', 'generatePoster', 'requestNotifications', 'loadPage'].forEach(function (name) {
+    'openShareSheet', 'openExportSheet', 'generatePoster', 'loadPage'].forEach(function (name) {
     const original = definition[name];
     if (!original) return;
     definition[name] = function () {

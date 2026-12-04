@@ -1,74 +1,94 @@
+require('./helpers/test-environment');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+const api = require('../miniprogram/utils/api');
+const shareCard = require('../miniprogram/utils/share-card');
 
-test('原生转发隔离家谱和人物视角，卡片生成失败可重试', async () => {
-  const calls = [];
-  const pending = [];
-  const stored = new Map();
-  const key = options => JSON.stringify(options);
-  const module = { exports: {} };
-  const helpers = {
-    './api': { call(type, input) {
-      calls.push({ type, input });
-      if (type !== 'invite.create') return Promise.resolve({});
-      return new Promise((resolve, reject) => pending.push({ resolve, reject }));
-    } },
-    './share-card': { fingerprint: JSON.stringify, create: options => ({ ...options }),
-      createAndRender: async (page, canvas, options) => ({ ...options }) },
-    './share-invite': { cacheKey: key, get: options => stored.get(key(options)), set: (options, card) => stored.set(key(options), card) }
+function pageAt(name, app) {
+  const previous = { getApp: global.getApp, Page: global.Page };
+  let definition;
+  const modulePath = require.resolve('../miniprogram/pages/' + name + '/index');
+  global.getApp = () => app;
+  global.Page = value => { definition = value; };
+  delete require.cache[modulePath];
+  try { require(modulePath); } finally { Object.assign(global, previous); }
+  return {
+    ...definition,
+    data: structuredClone(definition.data),
+    setData(patch, callback) {
+      Object.assign(this.data, patch);
+      if (callback) callback();
+    }
   };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../miniprogram/utils/family-forward.js'), 'utf8'), {
-    module, require: name => helpers[name]
-  });
-  const forward = module.exports;
-  const invalidatedFamilies = [];
-  const app = { globalData: { user: { _id: 'reader' } }, invalidateInvites() {},
-    invalidateFamilyData: familyId => invalidatedFamilies.push(familyId) };
-  const first = { _id: 'first', name: '第一份虚构家谱' };
-  const second = { _id: 'second', name: '第二份虚构家谱' };
-  const page = { data: { currentFamily: first, currentRole: 'viewer', viewMode: 'perspective', viewpointId: 'person-a' },
-    setData(data) { Object.assign(this.data, data); } };
-  const share = view => forward.forward(page, app, { from: 'button', target: { dataset: { forwardView: view } } });
-  const old = forward.prepare(page, app, 'canvas');
-  page.data.currentFamily = second;
-  const fresh = forward.prepare(page, app, 'canvas');
-  pending[0].resolve({ token: 'first-token', invitationId: 'first-card' });
-  await old;
-  assert.equal(share('full'), null);
-  pending[1].reject(new Error('mock failure'));
-  await fresh;
-  assert.equal(page.data.familyForward.status, 'error');
-  const retry = forward.prepare(page, app, 'canvas');
-  pending[2].resolve({ token: 'second-token', invitationId: 'second-card' });
-  await retry;
-  assert.match(share('full').path, /second-token/);
-  assert.equal(page.data.viewMode, 'perspective');
-  assert.equal(page.data.viewpointId, 'person-a');
-  page.data.selectedPerson = { _id: 'person-b', name: '虚构人物' };
-  const perspective = forward.prepare(page, app, 'canvas', page.data.selectedPerson);
-  pending[3].resolve({ token: 'person-token', invitationId: 'person-card' });
-  await perspective;
-  assert.match(share('perspective').path, /person-token/);
-  assert.match(share('full').path, /second-token/);
-  assert.equal(calls.filter(item => item.type === 'invite.create').every(item => item.input.role === 'viewer'), true);
-  assert.equal(calls[3].type, 'share.record');
-  assert.equal(calls.find(item => item.input.viewMode === 'perspective').input.viewPersonId, 'person-b');
-  forward.prepare(page, app, 'canvas');
-  assert.equal(pending.length, 4);
+}
 
-  share('full').success();
-  assert.equal(calls.at(-1).type, 'share.record');
-  assert.equal(calls.at(-1).input.stage, 'sent');
-  page.data.currentRole = 'admin';
-  share('full').success();
-  await Promise.resolve();
-  assert.equal(calls.at(-1).type, 'family.markOnboardingShared');
-  assert.equal(calls.at(-1).input.invitationId, 'second-card');
-  assert.deepEqual(invalidatedFamilies, [second._id]);
+test('真实家谱首次打开、切换和查看人物时不创建邀请，系统分享仍发产品介绍', async (t) => {
+  const previousWx = global.wx;
+  t.after(() => { global.wx = previousWx; });
+  const tours = new Map([['youpu_new_family_tour_first', true]]);
+  const modals = [];
+  global.wx = {
+    getStorageSync: key => tours.get(key),
+    setStorageSync() {},
+    removeStorageSync: key => tours.delete(key),
+    showModal: options => modals.push(options),
+    getWindowInfo: () => ({ windowWidth: 375, windowHeight: 667 }),
+    canIUse: () => false
+  };
+  t.mock.timers.enable({ apis: ['setTimeout'] });
 
-  app.globalData.user = { _id: 'other-reader' };
-  assert.equal(share('full'), null);
+  const requests = [];
+  t.mock.method(api, 'call', async (action, data) => { requests.push({ action, data }); return {}; });
+  t.mock.method(shareCard, 'createAndRender', async (_, canvas, options) => shareCard.create(options));
+  const families = [
+    { _id: 'first', name: '测试家谱甲', currentRole: 'admin', status: 'active' },
+    { _id: 'second', name: '测试家谱乙', currentRole: 'viewer', status: 'active' }
+  ];
+  const person = { _id: 'person', name: '测试人物', gender: 'male' };
+  let currentFamily = families[0];
+  const app = {
+    globalData: { environment: 'staging', user: { _id: 'tester' } },
+    ensureLogin: async () => {},
+    isCacheFresh: (kind, id) => kind !== 'dashboard' || id === 'first',
+    loadFamilies: async () => families,
+    loadFamilyPages: async () => ({ families }),
+    getCurrentFamily: () => currentFamily,
+    setCurrentFamily: family => { currentFamily = family; },
+    getGraph: async () => ({ family: currentFamily, persons: [person], relations: [], currentRole: currentFamily.currentRole }),
+    getDashboard: async () => ({ family: currentFamily, stats: { personCount: 1 } })
+  };
+  const tree = pageAt('tree', app);
+  await tree.loadPage();
+  await tree.loadPage();
+  t.mock.timers.tick(280);
+  assert.equal(modals.length, 1);
+  assert.equal(modals[0].title, '这是你的第一张家谱');
+  assert.equal(modals[0].content, '拖动和缩放查看关系；点击一位家人可以查看资料、添加亲属。');
+  assert.equal(tours.size, 0);
+
+  const members = pageAt('members', app);
+  await members.loadDashboard();
+  assert.equal(members.data.currentFamily._id, 'first');
+  members.switchFamily({ currentTarget: { dataset: { id: 'second' } } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(members.data.currentFamily._id, 'second');
+  await tree.loadPage(null, { force: true });
+  assert.equal(tree.data.currentFamily._id, 'second');
+  await tree.openMemberActions({ currentTarget: { dataset: { id: person._id } } });
+  assert.equal(tree.data.selectedPerson._id, person._id);
+  assert.equal(tree.data.showMemberSheet, true);
+  assert.equal(requests.some(({ action }) => action === 'invite.create' || action === 'invite.createPoster'), false);
+
+  for (const page of [tree, members]) {
+    const card = page.onShareAppMessage({ from: 'menu' });
+    assert.equal(card.path, '/pages/create-family/index?source=share_menu');
+    assert.ok(card.imageUrl);
+    card.success();
+  }
+  assert.deepEqual(requests.filter(({ action }) => action === 'share.record').map(({ data }) => data), [
+    { stage: 'prepared', kind: 'discovery' },
+    { stage: 'sent', kind: 'discovery' },
+    { stage: 'prepared', kind: 'discovery' },
+    { stage: 'sent', kind: 'discovery' }
+  ]);
 });

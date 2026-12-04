@@ -6,8 +6,11 @@ function createService(deps) {
   const { db, assert, requireOperator, opsMutate, writeOpsAudit, maybeGet } = deps;
   async function generate(event, context) {
     const operator = await requireOperator(context, ['super_admin']);
-    const product = commerce.product(event.productId); const quantity = event.quantity === undefined ? 1 : Number(event.quantity);
-    assert(product, 'INVALID_INPUT', '请选择有效会员套餐');
+    const item = commerce.product(event.productId); const quantity = event.quantity === undefined ? 1 : Number(event.quantity);
+    assert(item, 'INVALID_INPUT', '请选择有效会员套餐');
+    const scope = commerce.membershipScope(event);
+    assert(event.scope === undefined || event.scope === scope, 'INVALID_INPUT', '会员类型无效');
+    const product = commerce.scopedProduct(item, scope);
     assert(Number.isInteger(quantity) && quantity >= 1 && quantity <= 50, 'INVALID_INPUT', '每批可生成 1 至 50 个兑换码');
     assert(event.note === undefined || (typeof event.note === 'string' && event.note.length <= 100), 'INVALID_INPUT', '批次备注最多 100 字');
     let expiresAt = null;
@@ -18,7 +21,7 @@ function createService(deps) {
       assert(Number.isFinite(expiresAt.getTime()), 'INVALID_INPUT', '兑换截止时间无效');
     }
     const note = (event.note || '').trim();
-    const fingerprint = records.digest(JSON.stringify([product.productId, quantity, expiresAt && expiresAt.toISOString(), note]));
+    const fingerprint = records.digest(JSON.stringify([product.productId, quantity, expiresAt && expiresAt.toISOString(), note, ...(scope === 'personal' ? [scope] : [])]));
     const result = await opsMutate(operator, 'commerce.codes.generate', event, async function (transaction) {
       const currentOperator = await maybeGet('operators', operator._id, transaction);
       assert(currentOperator && currentOperator.status === 'active' && currentOperator.role === 'super_admin', 'NO_PERMISSION', '当前运营角色没有此权限');
@@ -31,7 +34,7 @@ function createService(deps) {
         await transaction.collection('membership_codes').add({ data: {
           _id: id, batchId, fullCode: records.formatCode(code), codeSuffix: code.slice(-4),
           productId: product.productId, productName: product.name, durationDays: product.durationDays, lifetime: product.lifetime,
-          status: 'unused', expiresAt, note, createdBy: operator._id, createdAt: now, updatedAt: now
+          ...(scope === 'personal' ? { scope } : {}), status: 'unused', expiresAt, note, createdBy: operator._id, createdAt: now, updatedAt: now
         } });
       }
       await writeOpsAudit(transaction, operator, 'ops.commerce.codes.generate', 'membership_code_batch', batchId,

@@ -50,7 +50,7 @@ VITE_CLOUDBASE_ENV=cloud1-d5gs5yj4l283d9c6d VITE_OPS_FUNCTION=youpuOpsApiTest ba
 
 AI 负责服务端部署及验证。完整流程和授权要求见[正式发布运行手册](docs/正式发布运行手册.md)，每次交接使用[版本模板](docs/releases/TEMPLATE.md)。
 
-测试和生产使用 `cloud1-d5gs5yj4l283d9c6d`。开发版和未知版本调用测试用户函数，体验版和正式版调用生产用户函数。首次初始化需要当前请求明确授权 production，并通过原有生产预检。日常测试仅使用[共享测试区手册](deployment/staging-runbook.md)的资源白名单入口。生产密钥和真实资料不用于测试。
+测试和生产使用 `cloud1-d5gs5yj4l283d9c6d`。仓库源码的开发版和受控 staging 包调用测试用户函数。仓库源码的体验版与正式版、production 送审包调用生产用户函数。首次初始化需要当前请求明确授权 production，并通过原有生产预检。日常测试仅使用[共享测试区手册](deployment/staging-runbook.md)的资源白名单入口。生产密钥和真实资料不用于测试。
 
 详细部署契约见[开发部署说明](docs/有谱开发部署说明.md)，验收按[发布验收清单](docs/发布验收清单.md)选择适用项目。本地检查成功不代表已部署或已发布。
 

@@ -11,7 +11,8 @@
       <view class="launch-status">
         <image class="launch-logo" src="{{brandLogo}}" mode="aspectFit" aria-hidden="true"></image>
         <text class="launch-brand">{{brandSlogan}}</text>
-        <button class="launch-retry" wx:if="{{retrying}}" bindtap="retry" disabled="{{returning}}">重新进入</button>
+        <text class="launch-error" wx:if="{{startupError}}">{{startupError}}</text>
+        <button class="launch-retry" wx:if="{{canRetry}}" bindtap="retry" disabled="{{resolvingIdentity || returning}}" loading="{{resolvingIdentity}}">重新进入</button>
       </view>
       <view class="launch-brand-space-bottom" style="min-height:{{safeBottom}}px"></view>
     </view>
@@ -19,7 +20,7 @@
   <view class="launch-actions" wx:if="{{adVisible && loaded && !returning}}" style="padding-bottom:{{safeBottom}}px">
     <view class="launch-action-buttons">
       <button class="launch-skip" bindtap="finish" disabled="{{returning}}">跳过 · {{seconds}} 秒</button>
-      <button class="launch-membership" bindtap="openMembership">开通家庭会员，全体家人免广告</button>
+      <button class="launch-membership" bindtap="openMembership">开通家谱会员，免广告</button>
     </view>
   </view>
 </view>

@@ -21,7 +21,7 @@ Page(launchAd.wrap({
   load: function () {
     const self = this;
     this.setData({ error: '' });
-    const source = this.data.source === 'example' ? api.call('examples.get', { slug: this.data.slug }) : api.call('membership.status', { familyId: this.data.familyId });
+    const source = this.data.source === 'example' ? api.call('examples.get', { slug: this.data.slug }) : api.call('membership.status', { scope: 'personal', familyId: this.data.familyId });
     source.then(function (result) {
       if (!self._visible) return;
       self.setData({ loading: false, name: self.data.source === 'example' ? result.title || result.example && result.example.title || '示例家谱' : result.family.name, membershipRequired: self.data.source === 'family' && !result.membership.active });

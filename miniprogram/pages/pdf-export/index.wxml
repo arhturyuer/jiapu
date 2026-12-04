@@ -15,8 +15,8 @@
 <text class="pdf-note">打印装订成册，大字阅读、双面左装订，含导览、世系图、完整人物资料和姓名索引。</text>
 <text class="pdf-note">完整收录现有资料。</text>
 </view>
-<text class="pdf-note">{{source === 'example' ? '官方已发布示例免费导出。' : '家庭会员全体家人可用。'}}每人每天合计可生成20次。</text>
-<button class="primary-button" wx:if="{{membershipRequired}}" bindtap="openMembership">开通家庭会员</button>
+<text class="pdf-note">{{source === 'example' ? '官方已发布示例免费导出。' : '家谱会员可导出有权访问的家谱。'}}每人每天合计可生成20次。</text>
+<button class="primary-button" wx:if="{{membershipRequired}}" bindtap="openMembership">开通家谱会员</button>
 <view class="surface-card pdf-card" wx:if="{{task}}">
 <text class="pdf-heading">{{task.format === 'poster' ? '家谱树大图' : '家谱书'}} · {{task.status === 'completed' ? '生成完成' : task.status === 'failed' ? '生成失败' : task.status === 'expired' ? '文件已过期' : '正在生成'}}</text>
 <block wx:if="{{running}}"><progress percent="{{task.progress}}" activeColor="#245C4A" /><text class="pdf-note">可以离开，稍后回来查看</text></block>

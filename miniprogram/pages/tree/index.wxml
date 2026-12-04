@@ -27,11 +27,10 @@
   <view class="empty-panel" wx:elif="{{!currentFamily}}">
     <view class="empty-mark">谱</view>
     <text class="empty-title">从一个人开始</text>
-    <text class="empty-description">几分钟建立第一张家谱，再转发给家人查看。</text>
+    <text class="empty-description">几分钟建立第一张家谱，开始整理家人的关系。</text>
     <view class="empty-guide-actions">
       <button class="primary-button empty-action" bindtap="openCreateFamily">创建家谱</button>
       <button class="secondary-button empty-action" bindtap="openExamples">浏览示例家谱</button>
-      <text data-reading-control="true" aria-role="button" class="invite-help" bindtap="showAcceptInviteHelp">收到家人分享，在微信中打开家谱卡片</text>
     </view>
   </view>
 
@@ -41,8 +40,6 @@
         <text class="view-mode-label">{{viewMode === 'perspective' ? '从' + viewpointName + '看' : '全谱浏览'}}</text><view class="toolbar-arrow" aria-hidden="true"></view>
       </view>
       <view data-reading-control="true" aria-role="button" class="toolbar-export" bindtap="openExportSheet" aria-label="导出家谱，选择图片或PDF"><text class="toolbar-action-label">导出</text><view class="toolbar-arrow" aria-hidden="true"></view></view>
-      <button class="toolbar-share landscape-hidden" wx:if="{{familyForward.status === 'ready' && familyForward.familyId === currentFamily._id}}" open-type="share" data-forward-view="full"><text class="toolbar-action-label">转发</text></button>
-        <button wx:else class="toolbar-share landscape-hidden" disabled="{{familyForward.status !== 'error' || familyForward.familyId !== currentFamily._id}}" data-forward-view="full" bindtap="retryForward"><text class="toolbar-action-label">{{familyForward.status === 'error' && familyForward.familyId === currentFamily._id ? '重试' : '准备中'}}</text></button>
     </view>
 
     <view class="tree-top-ad" wx:if="{{topAdVisible && !showMyMiniProgramGuide && !isCleanScreen && (!isLandscape || isLargeDevice)}}">
@@ -51,7 +48,7 @@
         <button class="tree-top-ad-close" aria-label="关闭广告" bindtap="dismissTopAd">
           <icon type="cancel" size="16" color="#65706A" />
         </button>
-        <button class="tree-top-ad-membership" bindtap="openTopAdMembership">开通会员，全家人免广告</button>
+        <button class="tree-top-ad-membership" bindtap="openTopAdMembership">开通家谱会员，免广告</button>
       </view>
     </view>
 
@@ -195,13 +192,6 @@
             <text class="action-title">调整子女排行</text>
             <text class="action-desc">按出生日期与已确认顺序排列</text>
           </view>
-          <button wx:if="{{personForward.status === 'ready' && personForward.familyId === currentFamily._id && personForward.personId === selectedPerson._id}}" class="action-cell action-cell-wide forward-person" open-type="share" data-forward-view="perspective">
-            <text class="action-title">从{{selectedPerson.name}}视角转发</text>
-            <text class="action-desc">家人打开后直接看到{{selectedPerson.name}}视角</text>
-          </button>
-          <button wx:else class="action-cell action-cell-wide forward-person" disabled="{{personForward.status !== 'error' || personForward.personId !== selectedPerson._id}}" data-forward-view="perspective" bindtap="retryForward">
-            <text class="action-title">{{personForward.status === 'error' && personForward.personId === selectedPerson._id ? '重新准备转发' : '正在准备转发'}}</text>
-          </button>
         </view>
         <view class="member-relation-section" wx:if="{{canEdit}}">
           <text class="member-relation-title">添加亲属</text>
@@ -213,7 +203,7 @@
       <view class="member-sheet-ad-placement {{!memberAdReserved ? 'member-ad-hidden' : ''}}" wx:if="{{memberAdReserved || memberAdMounted}}" hidden="{{!memberAdReserved}}">
         <view class="member-sheet-ad-header">
           <button class="member-sheet-ad-close" aria-label="关闭广告" bindtap="dismissMemberAd"><icon type="cancel" size="16" color="#65706A" /></button>
-          <button class="member-sheet-membership-link" bindtap="openAdMembership">开会员，全家人免广告</button>
+          <button class="member-sheet-membership-link" bindtap="openAdMembership">开通家谱会员，免广告</button>
         </view>
         <view class="member-sheet-ad-slot member-sheet-ad-visible-slot">
           <view class="member-sheet-ad-placeholder" wx:if="{{!memberAdLoaded}}">广告位，收益用于运营开支</view>
@@ -299,7 +289,6 @@
 
 </view>
 <canvas type="2d" id="tree-share-card" class="share-card-canvas"></canvas>
-<canvas type="2d" id="tree-forward-card" class="share-card-canvas"></canvas>
 <canvas type="2d" id="tree-poster-canvas" class="tree-poster-canvas"></canvas>
 <view class="poster-generating" wx:if="{{posterGenerating}}"><view aria-hidden="true" class="loading-dot"></view><text>正在生成图片</text></view>
 

@@ -2,9 +2,10 @@ const api = require('./api');
 const commerceConfig = require('../config/commerce');
 const memberLayout = require('./member-ad-layout');
 
-function eligible(family, now) {
-  if (!family || !family._id || family.status !== 'active' || !family.membership) return false;
-  const membership = family.membership;
+function eligible(family, now, membership) {
+  if (!family || !family._id || family.status !== 'active') return false;
+  membership = membership || family.membership;
+  if (!membership) return false;
   if (membership.lifetime) return false;
   if (membership.active === false) return true;
   if (membership.active !== true || !membership.expiresAt) return false;
@@ -96,7 +97,7 @@ function refresh(page, app, placement, family, isAllowed) {
     if (!data.family || data.family._id !== familyId) return;
     if (memberKey(app, current) !== statusKey && memberKey(app, current) !== memberKey(app, data.family)) return;
     if (app.applyFamilyUpdate) app.applyFamilyUpdate(data.family);
-    if (!eligible(data.family)) return;
+    if (!eligible(data.family, undefined, data.effectiveMembership)) return;
     page.setData({ [keys.unit]: unit, [keys.family]: familyId, [keys.visible]: true });
   }).catch(function () {});
 }
@@ -207,11 +208,12 @@ function preloadMember(page, app, family, force) {
     }
     if (app.applyFamilyUpdate) app.applyFamilyUpdate(data.family);
     cache.key = memberKey(app, data.family);
-    if (!eligible(data.family)) {
+    if (!eligible(data.family, undefined, data.effectiveMembership)) {
       cache.state = 'disabled';
       page.setData({ memberAdVisible: false, memberAdLoaded: false, memberAdReserved: false, memberAdPreloadState: 'disabled' });
-      const expiresAt = new Date(data.family.membership && data.family.membership.expiresAt).getTime();
-      if (data.family.membership && data.family.membership.active === true && !data.family.membership.lifetime) {
+      const membership = data.effectiveMembership || data.family.membership;
+      const expiresAt = new Date(membership && membership.expiresAt).getTime();
+      if (membership && membership.active === true && !membership.lifetime) {
         scheduleExpiry(page, app, cache, expiresAt);
       }
       return;

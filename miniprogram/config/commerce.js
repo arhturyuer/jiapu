@@ -1,6 +1,6 @@
 module.exports = {
-  // 客户端原生模板开屏开关，与微信后台的封面广告开关独立。
-  launchAdEnabled: { staging: true, production: true },
+  // 开屏由微信封面广告负责，停用客户端原生模板开屏。
+  launchAdEnabled: { staging: false, production: false },
   // 人物广告用 wx.preloadAd 提前缓存数据；原生组件只在可见弹框内创建。
   memberAdDebugEnabled: { staging: false, production: false },
   // Only enable a platform after staging device checks confirm native video hides safely.

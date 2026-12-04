@@ -84,6 +84,9 @@ test('归档与注销入口遵守弹窗限制并保留可处理的失败信息',
   assert.match(familyTemplate, /正在移入回收站，请稍候/);
   assert.match(privacy, /showLastAdminGuidance/);
   assert.match(privacy, /error\.code === 'LAST_ADMIN'/);
+  assert.match(privacy, /请先将这份家谱移入回收站，再申请注销。/);
+  assert.match(privacy, /\/pages\/family-manage\/index\?familyId=' \+ encodeURIComponent\(details.familyId\)/);
+  assert.doesNotMatch(privacy, /section=collaborators|请先转让管理员/);
   assert.match(privacy, /deletionExecuteText/);
   assert.match(privacyTemplate, /预计于/);
   assert.match(userApi, /remediation:\s*'transfer_or_archive'/);
@@ -150,14 +153,14 @@ test('关于页使用正式版实际版本并按最新在前展示受控更新�
   { version: '1.6.32', summary: '家谱资料阅读状态展示全部字段，未填写内容留空，修正编辑入口与资料编写记录按钮的对齐。' },
   { version: '1.6.31', summary: '家谱资料合并为同页阅读和整页编辑，全部字段连续填写，优化概况、字辈、家训与历史的展示顺序。' },
   { version: '1.6.30', summary: '优化家庭页家谱资料卡片，分离管理操作；家谱资料支持整页阅读与章节目录定位。' },
-  { version: '1.6.29', summary: '新增家谱资料阅读与分组编辑，支持家族概况、字辈、历史和家训及家庭页重点展示，优化已加入家人与邀请管理。' },
+  { version: '1.6.29', summary: '新增家谱资料阅读与分组编辑，支持家族概况、字辈、历史和家训及家庭页重点展示，优化家谱资料和访问凭证入口。' },
   { version: '1.6.28', summary: '人物与家谱新增资料编写入口，所有家谱成员可免费查看编写者、字段修改前后值和审核详情。' },
   { version: '1.6.27', summary: '优化示例首页图标和公开页面返回导航，我的页帮助与反馈新增修谱指南入口。' },
   { version: '1.6.26', summary: '新增夫妻顺序手动调整，本人与配偶共同排序，支持单配偶左右互换，并同步图片、PDF和家谱复制。' },
   { version: '1.6.25', summary: '修复示例家谱全部人物列表及亲属姓名链接无法打开人物资料的问题。' },
   { version: '1.6.24', summary: '统一示例页顶部操作按钮高度，底部创建与切换按钮固定并排，减少底栏占用空间。' },
   { version: '1.6.23', summary: '修谱指南支持后台富文本编辑、草稿预览发布和上下架管理，小程序动态读取已发布文章与列表文案。' },
-  { version: '1.6.22', summary: '统一示例家谱底部创建入口与浏览操作，支持查看方式和导出选择，邀请家人直接分享示例。' },
+  { version: '1.6.22', summary: '统一示例家谱底部创建入口与浏览操作，支持查看方式、导出选择和示例分享。' },
   { version: '1.6.21', summary: '沿用原有示例页布局和人物交互，补充公开阅读入口，保留新访客默认示例与获客统计。' },
   { version: '1.6.20', summary: '新访客直接体验后台配置的示例家谱，简化首屏操作和创建入口，补充入口曝光、加载失败与建谱转化统计。' },
   { version: '1.6.19', summary: '新增修谱指南和公开示例阅读入口，优化新访客体验与微信搜索收录，增加搜索获客统计。' },
@@ -273,6 +276,13 @@ test('关于页使用正式版实际版本并按最新在前展示受控更新�
   assert.doesNotMatch(profileTemplate, /有谱 v1\.0\.0/);
   assert.match(aboutTemplate, /版本更新/);
   assert.match(aboutTemplate, /更新记录将在下一版本发布后显示/);
+  const aboutRelease = releaseInfo.getAboutReleaseInfo({ getAccountInfoSync: function () {
+    return { miniProgram: { envVersion: 'release', version: '1.6.40' } };
+  } });
+  assert.equal(aboutRelease.currentVersion, '1.6.40');
+  assert.deepEqual(aboutRelease.releaseNotes.map(item => item.version),
+    releaseNotes.filter(item => item.version !== '1.6.2').map(item => item.version));
+  assert.equal(aboutRelease.releaseNotes[0].isCurrent, true);
   assert.match(uploadScript, /verify-release-note\.mjs/);
   assert.match(verifier, /上传版本.*最新版本记录/);
 });
@@ -338,13 +348,13 @@ test('我的页具备账户三态、独立个人资料和受控媒体展示', fu
   assert.match(userApi, /asset\.ownerId === userId\(openid\)/);
 });
 
-test('家谱页和家庭页空状态使用一致的三级创建引导', function () {
+test('家谱页和家庭页空状态保留创建与示例入口', function () {
   const tree = fs.readFileSync(path.join(root, 'miniprogram/pages/tree/index.wxml'), 'utf8');
   const members = fs.readFileSync(path.join(root, 'miniprogram/pages/members/index.wxml'), 'utf8');
   [tree, members].forEach(function (template) {
     assert.match(template, />创建家谱</);
     assert.match(template, />浏览示例家谱</);
-    assert.match(template, /收到家人分享，在微信中打开家谱卡片/);
+    assert.doesNotMatch(template, /invite-help|再转发给家人查看/);
     assert.match(template, /empty-guide-actions/);
   });
 });
@@ -364,15 +374,6 @@ test('移除客户端转发引导并保留旧客户端接口和字段', function
   assert.doesNotMatch(membersTemplate, /onboarding-card|让家谱活起来/);
   assert.doesNotMatch(tree, /showShareReminder|dismissShareReminder|shareReminderDismissedAt/);
   assert.doesNotMatch(treeTemplate, /tree-share-reminder|暂不分享/);
-});
-
-test('原生转发在按钮启用前准备按账户与视角缓存的卡片', function () {
-  const helper = fs.readFileSync(path.join(root, 'miniprogram/utils/family-forward.js'), 'utf8');
-  const cache = fs.readFileSync(path.join(root, 'miniprogram/utils/share-invite.js'), 'utf8');
-  assert.match(helper, /invitations.get\(context\)/);
-  assert.match(helper, /invitations.set\(context, card, data.expiresAt\)/);
-  assert.match(cache, /entry.expiresAt === null \|\| expirationTime\(entry.expiresAt\) > now/);
-  assert.match(cache, /ownerId.*familyId.*role.*viewMode.*viewPersonId/s);
 });
 
 test('个人导出使用私有异步任务，不会复制数据到剪贴板', function () {
@@ -445,36 +446,23 @@ test('用户反馈群二维码由运营后台受控替换并在小程序双入�
   assert.match(jobs, /'feedback_group_settings'/);
 });
 
-test('小程序按官方运行时版本路由环境，开发版连接 staging、体验版和正式版连接 production', function () {
+test('小程序发布工具校验构建目标并保留环境和主体护栏', function () {
   const environment = require(path.join(root, 'miniprogram/config/env.js'));
   const legal = require(path.join(root, 'miniprogram/config/legal.js'));
   const preflight = fs.readFileSync(path.join(root, 'deployment/preflight.sh'), 'utf8');
   const indexes = JSON.parse(fs.readFileSync(path.join(root, 'deployment/database-indexes.json'), 'utf8'));
   assert.equal(environment.active, 'staging');
-  assert.equal(environment.resolveRuntimeEnvironment({
-    getAccountInfoSync: function () { return { miniProgram: { envVersion: 'develop' } }; }
-  }).active, 'staging');
-  assert.equal(environment.resolveRuntimeEnvironment({
-    getAccountInfoSync: function () { return { miniProgram: { envVersion: 'trial' } }; }
-  }).active, 'production');
-  assert.equal(environment.resolveRuntimeEnvironment({
-    getAccountInfoSync: function () { return { miniProgram: { envVersion: 'release' } }; }
-  }).active, 'production');
   assert.equal(environment.environments.staging.cloudEnv, environment.environments.production.cloudEnv);
   assert.notEqual(environment.environments.staging.userApi, environment.environments.production.userApi);
   assert.ok(environment.environments.production.cloudEnv);
   assert.equal(legal.registrationVerified, true);
   assert.doesNotMatch(legal.operatorName, /^(运营者|有谱小程序运营者|待填写|测试主体|示例主体)$/);
-  assert.match(preflight, /RUNTIME_VERSION="release"/);
-  assert.match(preflight, /RUNTIME_VERSION="develop"/);
   assert.match(preflight, /已阻止 staging 预检指向 production/);
-  const config = fs.readFileSync(path.join(root, 'miniprogram/config/env.js'), 'utf8');
+  assert.match(preflight, /prepare-miniprogram\.mjs" production/);
   const upload = fs.readFileSync(path.join(root, 'deployment/upload-miniprogram.sh'), 'utf8');
-  assert.match(config, /miniProgram\.envVersion/);
-  assert.match(config, /runtimeVersion === 'trial' \|\| runtimeVersion === 'release'/);
   assert.match(upload, /\{staging\|production\}/);
-  assert.match(upload, /"trial","production","youpuUserApi"/);
-  assert.match(upload, /开发版连接 staging，体验版\/正式版连接 production/);
+  assert.match(upload, /prepare-miniprogram\.mjs" "\$\{TARGET\}"/);
+  assert.match(upload, /upload --project "\$\{PACKAGE_DIR\}"/);
   assert.ok(indexes.indexes.example_templates.some(function (index) { return index.name === 'slug_unique' && index.unique; }));
   assert.ok(indexes.indexes.example_template_versions.some(function (index) { return index.name === 'template_version_unique' && index.unique; }));
 });

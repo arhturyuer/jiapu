@@ -1,3 +1,7 @@
 {
-  "navigationBarTitleText": "关于有谱"
+  "navigationBarTitleText": "关于有谱",
+  "navigationStyle": "custom",
+  "usingComponents": {
+    "page-navigation": "/components/page-navigation/index"
+  }
 }

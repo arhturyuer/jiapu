@@ -5,7 +5,7 @@ import { callOps, getErrorMessage } from '../cloudbase';
 const props = defineProps<{ isSuperAdmin: boolean }>();
 interface Row {
   _id: string; recordId?: string; recordType?: 'payment' | 'redemption'; orderId?: string;
-  familyId?: string; familyName?: string; productId: string; productName: string;
+  scope?: 'personal' | 'family'; redeemedScope?: 'personal' | 'family' | ''; familyId?: string; familyName?: string; productId: string; productName: string;
   priceCents?: number | null; status: string; createdAt: string; redeemedAt?: string;
   expiresAt?: string | null; batchId?: string; note?: string; maskedCode?: string;
   redeemedFamilyId?: string; reconcileStatus?: string; code?: string;
@@ -18,6 +18,7 @@ const cursors = ref(['']); const page = ref(0); const nextCursor = ref(''); cons
 const filters = reactive({ recordType: 'all', batchId: '', productId: '', status: '' });
 const form = reactive({ productId: 'youpu_vip_365d', quantity: 1, expiresAt: '', note: '' });
 const generating = ref(false); const generated = ref<Row[]>([]); const generatedBatch = ref('');
+const exportingCoverAdMembers = ref(false);
 const revealed = reactive<Record<string, string>>({}); const detail = ref<Row | null>(null);
 const products = [['youpu_vip_30d', '30 天'], ['youpu_vip_365d', '1 年'], ['youpu_vip_life', '永久']];
 let generationRequest: { fingerprint: string; requestId: string } | null = null;
@@ -55,7 +56,7 @@ async function generate(): Promise<void> {
     if (!Number.isFinite(parsed.getTime())) { error.value = '兑换截止时间无效'; return; }
     expiresAt = parsed.toISOString();
   }
-  const params = { productId: form.productId, quantity: Number(form.quantity), expiresAt, note: form.note };
+  const params = { scope: 'personal', productId: form.productId, quantity: Number(form.quantity), expiresAt, note: form.note };
   const fingerprint = JSON.stringify(params);
   if (!generationRequest || generationRequest.fingerprint !== fingerprint) generationRequest = { fingerprint, requestId: requestId() };
   generating.value = true; error.value = ''; notice.value = ''; generated.value = []; generatedBatch.value = '';
@@ -93,6 +94,31 @@ function download(): void {
   const url = URL.createObjectURL(new Blob(['\uFEFF' + content.map(row => row.map(quote).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a'); link.href = url; link.download = `${generatedBatch.value}.csv`; link.click(); URL.revokeObjectURL(url);
 }
+async function exportCoverAdMembers(): Promise<void> {
+  if (!props.isSuperAdmin || exportingCoverAdMembers.value) return;
+  exportingCoverAdMembers.value = true;
+  error.value = ''; notice.value = '';
+  try {
+    const result = await callOps<{ count: number; generatedAt: string; csv: string }>('commerce.coverAd.export', {});
+    const generatedAt = new Date(result.generatedAt).toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' });
+    if (!result.count) {
+      notice.value = `${generatedAt}（北京时间）共有 0 位有效个人会员。请在 We 分析结束会员屏蔽规则。`;
+      return;
+    }
+    const file = new Blob([result.csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = '会员封面广告屏蔽名单.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+    notice.value = `${generatedAt}（北京时间）生成 ${result.count} 人名单。请在 We 分析更新会员屏蔽规则。`;
+  } catch (err) {
+    error.value = getErrorMessage(err, '屏蔽名单导出失败，请重试');
+  } finally {
+    exportingCoverAdMembers.value = false;
+  }
+}
 async function revoke(row: Row): Promise<void> {
   if (!props.isSuperAdmin || !confirm('确认作废此兑换码？作废后不能兑换。')) return;
   busy.value = true;
@@ -122,10 +148,13 @@ onMounted(() => { void load(); });
     <div v-if="tab === 'records'" class="membership-filters">
       <label>记录类型 <select v-model="filters.recordType" :disabled="busy" @change="load()"><option value="all">全部</option><option value="payment">付费购买</option><option value="redemption">兑换码兑换</option></select></label>
       <button :disabled="busy" @click="load(false)">刷新记录</button>
+      <button v-if="isSuperAdmin" :disabled="exportingCoverAdMembers" @click="exportCoverAdMembers">
+        {{ exportingCoverAdMembers ? '正在生成名单…' : '导出封面广告屏蔽名单' }}
+      </button>
     </div>
     <template v-else>
       <form v-if="isSuperAdmin" class="membership-form" @submit.prevent="generate">
-        <h3>生成兑换码</h3>
+        <h3>生成家谱会员兑换码</h3>
         <label>会员套餐 <select v-model="form.productId" :disabled="generating"><option v-for="product in products" :key="product[0]" :value="product[0]">{{ product[1] }}</option></select></label>
         <label>数量 <input v-model.number="form.quantity" :disabled="generating" type="number" min="1" max="50" required></label>
         <label>兑换截止时间（北京时间，留空为长期有效） <input v-model="form.expiresAt" :disabled="generating" type="datetime-local"></label>
@@ -145,23 +174,23 @@ onMounted(() => { void load(); });
     </template>
     <p v-if="busy">正在读取…</p><p v-else-if="!rows.length">暂无记录</p>
     <div v-else class="table-wrap"><table>
-      <thead v-if="tab === 'records'"><tr><th>记录 / 家谱</th><th>类型</th><th>套餐</th><th>金额</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
+      <thead v-if="tab === 'records'"><tr><th>记录 / 权益归属</th><th>类型</th><th>套餐</th><th>金额</th><th>状态</th><th>时间</th><th>操作</th></tr></thead>
       <thead v-else><tr><th>兑换码 / 批次</th><th>套餐</th><th>状态</th><th>截止时间</th><th>兑换信息</th><th>操作</th></tr></thead>
       <tbody><tr v-for="row in rows" :key="row.recordId || row._id">
         <template v-if="tab === 'records'">
-          <td><strong>{{ row._id }}</strong><small>{{ row.familyName || row.familyId }}</small></td><td>{{ row.recordType === 'redemption' ? '兑换码兑换' : '付费购买' }}</td>
+          <td><strong>{{ row._id }}</strong><small>{{ row.scope === 'personal' ? '个人账号' : row.familyName || row.familyId || '存量家庭会员' }}</small></td><td>{{ row.recordType === 'redemption' ? '兑换码兑换' : '付费购买' }}</td>
           <td>{{ row.productName }}</td><td>{{ row.recordType === 'redemption' ? '—' : `¥${(Number(row.priceCents || 0) / 100).toFixed(2)}` }}</td><td>{{ status(row) }}</td>
           <td>{{ date(row.redeemedAt || row.createdAt) }}</td><td class="row-actions"><button @click="openDetail(row)">详情</button><button v-if="row.recordType === 'payment' && row.status === 'pending'" @click="retryOrder(row)">查单重试</button></td>
         </template>
         <template v-else>
           <td><strong>{{ isSuperAdmin && revealed[row._id] ? revealed[row._id] : row.maskedCode }}</strong><small>{{ row.batchId }}</small><small>{{ row.note }}</small></td><td>{{ row.productName }}</td><td>{{ status(row) }}</td><td>{{ row.expiresAt ? date(row.expiresAt) : '长期有效' }}</td>
-          <td><strong>{{ row.redeemedFamilyId || '—' }}</strong><small>{{ date(row.redeemedAt) }}</small></td>
+          <td><strong>{{ row.redeemedScope === 'personal' ? '个人账号' : row.redeemedFamilyId || '—' }}</strong><small>{{ date(row.redeemedAt) }}</small></td>
           <td class="row-actions"><template v-if="isSuperAdmin"><button @click="reveal(row)">查看完整码</button><button v-if="revealed[row._id]" @click="copy(revealed[row._id])">复制</button><button v-if="['unused', 'expired'].includes(row.status)" :disabled="busy" @click="revoke(row)">作废</button></template><span v-else>只读</span></td>
         </template>
       </tr></tbody>
     </table></div>
     <div class="pagination"><span>第 {{ page + 1 }} 页</span><div><button :disabled="busy || !page" @click="navigate(-1)">上一页</button><button :disabled="busy || !hasMore" @click="navigate(1)">下一页</button><button v-if="error" :disabled="busy" @click="load(false)">重试</button></div></div>
-    <div v-if="detail" class="membership-detail"><button @click="detail = null">关闭详情</button><h3>{{ detail.productName }}</h3><p>{{ detail.recordType === 'redemption' ? '兑换码兑换' : '付费购买' }} · {{ status(detail) }}</p><p>家谱：{{ detail.familyName || detail.familyId }}</p><p>记录：{{ detail._id }}</p><p v-if="detail.recordType === 'redemption'">兑换码：{{ detail.maskedCode }}<br>兑换时间：{{ date(detail.redeemedAt) }}<br>权益：{{ detail.lifetime ? '永久有效' : `${date(detail.startsAt)} 至 ${date(detail.endsAt)}` }}</p></div>
+    <div v-if="detail" class="membership-detail"><button @click="detail = null">关闭详情</button><h3>{{ detail.productName }}</h3><p>{{ detail.recordType === 'redemption' ? '兑换码兑换' : '付费购买' }} · {{ status(detail) }}</p><p>权益归属 {{ detail.scope === 'personal' ? '个人账号' : detail.familyName || detail.familyId || '存量家庭会员' }}</p><p>记录：{{ detail._id }}</p><p v-if="detail.recordType === 'redemption'">兑换码：{{ detail.maskedCode }}<br>兑换时间：{{ date(detail.redeemedAt) }}<br>权益：{{ detail.lifetime ? '永久有效' : `${date(detail.startsAt)} 至 ${date(detail.endsAt)}` }}</p></div>
   </div>
 </template>
 

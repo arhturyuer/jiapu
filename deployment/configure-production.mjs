@@ -79,6 +79,11 @@ jobsDefinition.dir = verifyJobsPackage(root); jobsDefinition.installDependency =
 if (!userDefinition || !jobsDefinition) fail('部署清单缺少 youpuUserApi 或 youpuJobs。');
 
 userDefinition.envVariables = Object.fromEntries(userVariables);
+const checkoutMode = process.env.MEMBERSHIP_CHECKOUT_MODE;
+if (checkoutMode !== undefined) {
+  if (!['legacy', 'personal', 'paused'].includes(checkoutMode)) fail('会员开通模式必须为 legacy、personal 或 paused。');
+  userDefinition.envVariables.MEMBERSHIP_CHECKOUT_MODE = checkoutMode;
+}
 Object.assign(userDefinition.envVariables, {
   JOB_DISPATCH_SECRET: dispatchSecret,
   JOB_FUNCTION_NAMESPACE: PRODUCTION_ENV_ID

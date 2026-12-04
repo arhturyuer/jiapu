@@ -10,6 +10,7 @@ const commerce = require('../miniprogram/config/commerce');
 const api = require('../miniprogram/utils/api');
 const publicContent = require('../miniprogram/utils/public-content');
 const previousMemberAdDebug = commerce.memberAdDebugEnabled.staging;
+const defaultLaunchEnabled = { ...commerce.launchAdEnabled };
 // 开屏回归也会调用人物广告准备，隔离仅用于真机验收的边界诊断。
 test.before(function () { commerce.memberAdDebugEnabled.staging = false; });
 test.after(function () { commerce.memberAdDebugEnabled.staging = previousMemberAdDebug; });
@@ -18,6 +19,10 @@ function fixture(t, options) {
   const config = options || {};
   const previous = { wx: global.wx, getApp: global.getApp, Page: global.Page };
   t.after(function () { Object.assign(global, previous); });
+  if (config.enableLaunchAd !== false) {
+    Object.assign(commerce.launchAdEnabled, { staging: true, production: true });
+    t.after(function () { Object.assign(commerce.launchAdEnabled, defaultLaunchEnabled); });
+  }
   const visits = [];
   let family = config.family === undefined
     ? { _id: 'free-family', status: 'active', currentRole: 'member', membership: { active: false } }
@@ -75,9 +80,9 @@ function splash(app, preserve) {
   return instance(definition, 'pages/launch-ad/index');
 }
 
-test('已验收开屏在 staging/production 配置；所有业务入口显式经过同一启动拦截', function () {
-  assert.equal(commerce.resolveLaunch('staging'), 'adunit-84d9de0b742d77e1');
-  assert.equal(commerce.resolveLaunch('production'), 'adunit-84d9de0b742d77e1');
+test('微信封面接管开屏后，两种构建均禁用项目开屏并保留启动路由', function () {
+  assert.equal(commerce.resolveLaunch('staging'), '');
+  assert.equal(commerce.resolveLaunch('production'), '');
   assert.equal(commerce.resolveLaunch('unknown'), '');
   const pages = require('../miniprogram/app.json').pages;
   assert.equal(pages[0], 'pages/launch-ad/index');
@@ -143,12 +148,9 @@ test('production 免费开屏结束后恢复邀请参数，会员三种角色直
 });
 
 test('关闭开屏时即使保留广告 ID 也直接进入首页，不显示品牌或读取广告权益', async function (t) {
-  const enabled = commerce.launchAdEnabled.staging;
-  t.after(function () { commerce.launchAdEnabled.staging = enabled; });
-  commerce.launchAdEnabled.staging = false;
   assert.ok(commerce.launchAdUnits.staging);
   assert.equal(commerce.resolveLaunch('staging'), '');
-  const { app, visits } = fixture(t, { entry: { path: 'pages/launch-ad/index' } });
+  const { app, visits } = fixture(t, { enableLaunchAd: false, entry: { path: 'pages/launch-ad/index' } });
   app.loadFamilies = function () { throw new Error('must not query'); };
   global.wx.getWindowInfo = function () { throw new Error('must not prepare launch layout'); };
   const page = splash(app, true);
@@ -160,12 +162,17 @@ test('关闭开屏时即使保留广告 ID 也直接进入首页，不显示品�
   assert.equal(visits.length, 1);
   assert.equal(visits[0].kind, 'tab');
   assert.equal(visits[0].options.url, '/pages/tree/index');
-  const query = { token: 'a&b', scene: '%2Fencoded' };
-  launchAd.begin(app, { path: 'pages/invite/index', query: query });
-  const invite = sourcePage('pages/invite/index');
-  invite.page.onLoad(query);
-  invite.page.onShow();
-  assert.deepEqual(invite.calls, [['load', query], ['show']]);
+  for (const [route, query] of [
+    ['pages/invite/index', { token: 'a&b', scene: '%2Fencoded' }],
+    ['pages/example/index', { slug: 'sample', personId: 'person-1', source: 'example_poster' }],
+    ['pages/notification-entry/index', { familyId: 'family-1' }]
+  ]) {
+    launchAd.begin(app, { path: route, query });
+    const entry = sourcePage(route);
+    entry.page.onLoad(query);
+    entry.page.onShow();
+    assert.deepEqual(entry.calls, [['load', query], ['show']]);
+  }
   assert.equal(visits.length, 1);
 });
 
@@ -231,10 +238,7 @@ test('关闭已显示的开屏先完成视图清理再跳转，重复点击及�
 });
 
 test('开屏禁用时不等待渲染回调；导航失败的重试不显示广告操作区', async function (t) {
-  const enabled = commerce.launchAdEnabled.production;
-  t.after(function () { commerce.launchAdEnabled.production = enabled; });
-  commerce.launchAdEnabled.production = false;
-  const { app, visits } = fixture(t, { environment: 'production', entry: { path: 'pages/launch-ad/index' } });
+  const { app, visits } = fixture(t, { enableLaunchAd: false, environment: 'production', entry: { path: 'pages/launch-ad/index' } });
   const page = splash(app, true);
   let pending;
   page.setData = function (patch, callback) { Object.assign(page.data, patch); pending = callback; };
@@ -242,7 +246,7 @@ test('开屏禁用时不等待渲染回调；导航失败的重试不显示广�
   assert.equal(visits.length, 1);
   assert.equal(pending, undefined);
   visits[0].options.fail();
-  assert.equal(page.data.retrying, true);
+  assert.equal(page.data.canRetry, true);
   assert.equal(page.data.adVisible, false);
   assert.equal(page.data.loaded, false);
   page.finish();
@@ -276,14 +280,32 @@ test('目标页跳转失败时保留可重试入口，重试成功后隐藏启�
   assert.equal(page.data.startupVisible, false);
   visits[0].options.fail();
   assert.equal(page.data.startupVisible, true);
-  assert.equal(page.data.retrying, true);
+  assert.equal(page.data.startupError, '页面暂时无法打开，请重试');
+  assert.equal(page.data.canRetry, true);
   assert.equal(page.data.returning, false);
-  page.finish();
+  page.retry();
+  page.retry();
   assert.equal(visits.length, 2);
   assert.equal(visits[1].options.url, '/pages/tree/index');
   assert.equal(page.data.startupVisible, false);
-  assert.equal(page.data.retrying, false);
+  assert.equal(page.data.startupError, '');
+  assert.equal(page.data.canRetry, false);
   page.onUnload();
+});
+
+test('导航重试保留非 Tab 目标及原有分享参数', async function (t) {
+  const { app, visits } = fixture(t, {
+    entry: { path: 'pages/invite/index', query: { token: 'a&b?中文' } },
+    supported: false
+  });
+  const page = splash(app, true);
+  await page.onLoad();
+  visits[0].options.fail();
+  page.retry();
+  assert.deepEqual(visits.map(visit => [visit.kind, visit.options.url]), [
+    ['redirect', '/pages/invite/index?token=a%26b%3F%E4%B8%AD%E6%96%87'],
+    ['redirect', '/pages/invite/index?token=a%26b%3F%E4%B8%AD%E6%96%87']
+  ]);
 });
 
 test('链接入口立即跳转开屏，不在原业务页等待会员网络请求', function (t) {
@@ -400,10 +422,9 @@ test('开屏等待会员查询时跳过，迟到结果不展示广告也不重�
 });
 
 test('默认开屏在关闭配置或不支持组件时立即进入目标且不查询会员', async function (t) {
-  const enabled = commerce.launchAdEnabled.production;
-  t.after(function () { commerce.launchAdEnabled.production = enabled; });
-  commerce.launchAdEnabled.production = false;
   const { app, visits } = fixture(t, { environment: 'production', entry: { path: 'pages/launch-ad/index' } });
+  commerce.launchAdEnabled.production = false;
+  launchAd.begin(app, { path: 'pages/launch-ad/index' });
   app.loadFamilies = function () { throw new Error('must not query'); };
   const page = splash(app, true);
   await page.onLoad();
@@ -758,16 +779,64 @@ test('无本机家谱记录的老用户先识别账户，再进入真实家谱�
   }
 });
 
-test('默认入口识别失败留在启动页重试，不把网络失败当新访客；返回前台可继续', async t => {
+test('默认入口网络错误留在启动页，恢复后只重试一次并清除错误状态', async t => {
   const { app, visits } = fixture(t, { family: null, supported: false });
   let calls = 0;
-  t.mock.method(api, 'call', async () => { if (++calls === 1) throw new Error('fictional offline'); return { hasAccount: true }; });
+  let recover;
+  t.mock.method(api, 'call', async () => {
+    if (++calls === 1) throw Object.assign(new Error('fictional offline'), { code: 'CLOUD_CALL_FAILED' });
+    return new Promise(resolve => { recover = resolve; });
+  });
   const page = splash(app, true);
   await page.onLoad();
-  assert.equal(page.data.retrying, true);
+  assert.equal(page.data.startupError, '网络不稳定，请检查后重试');
+  assert.equal(page.data.canRetry, true);
   assert.equal(visits.length, 0);
+  const retry = page.retry();
+  assert.equal(page.data.resolvingIdentity, true);
   await page.retry();
+  assert.equal(calls, 2);
+  recover({ hasAccount: true });
+  await retry;
   assert.equal(visits[0].options.url, '/pages/tree/index');
+  assert.equal(page.data.startupError, '');
+  assert.equal(page.data.canRetry, false);
+  assert.equal(page.data.resolvingIdentity, false);
+});
+
+test('未登记的共享测试账号看到权限提示，点击或返回前台都不会重试', async t => {
+  const { app, visits } = fixture(t, { family: null, supported: false });
+  const call = t.mock.method(api, 'call', async () => {
+    throw Object.assign(new Error('internal test rejection'), { code: 'TEST_ACCESS_DENIED' });
+  });
+  const page = splash(app, true);
+  await page.onLoad();
+  assert.equal(page.data.startupVisible, true);
+  assert.equal(page.data.startupError, '此账号尚未加入测试名单，请使用已登记的微信账号');
+  assert.equal(page.data.canRetry, false);
+  assert.equal(page.data.resolvingIdentity, false);
+  await page.retry();
+  page.onHide();
+  await page.onShow();
+  assert.equal(call.mock.callCount(), 1);
+  assert.equal(visits.length, 0);
+});
+
+test('启动超时和测试服务异常使用统一提示并可重试', async t => {
+  const { app, visits } = fixture(t, { family: null, supported: false });
+  let code = 'CLOUD_FUNCTION_TIMEOUT';
+  t.mock.method(api, 'call', async () => {
+    throw Object.assign(new Error('internal cloud error'), { code });
+  });
+  const page = splash(app, true);
+  await page.onLoad();
+  assert.equal(page.data.startupError, '等待时间较长，请稍后重试');
+  assert.equal(page.data.canRetry, true);
+  code = 'TEST_RUNTIME_UNAVAILABLE';
+  await page.retry();
+  assert.equal(page.data.startupError, '测试区暂不可用，请联系维护人员');
+  assert.equal(page.data.canRetry, true);
+  assert.equal(visits.length, 0);
 });
 
 test('默认入口只读识别离开页面后的迟到结果不跳转；明确示例链接不识别账户', async t => {

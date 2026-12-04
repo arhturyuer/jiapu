@@ -165,7 +165,7 @@ Page(launchAd.wrap({
   requestDeletion: function () {
     const self = this;
     if (this.data.deleting) return;
-    wx.showModal({ title: '申请注销账户？', content: '申请后进入 7 天冷静期并暂停使用。届时会清除你的账户资料，并去除其他必要记录与你身份的关联；共享家谱仍由家庭管理员维护。', confirmText: '申请注销', confirmColor: '#B43D3D' }).then(function (result) {
+    return wx.showModal({ title: '申请注销账户？', content: '申请后进入 7 天冷静期并暂停使用。注销完成后会清除你的账户资料，必要记录会去除与你身份的关联。人物资料按家谱的保存规则处理。', confirmText: '申请注销', confirmColor: '#B43D3D' }).then(function (result) {
       if (!result.confirm) return null;
       if (self.data.deleting) return null;
       self.setData({ deleting: true });
@@ -186,11 +186,11 @@ Page(launchAd.wrap({
     const familyName = details.familyName ? '“' + details.familyName + '”' : '这份家谱';
     return wx.showModal({
       title: '请先处理家谱',
-      content: '你是' + familyName + '的最后一名管理员。请先转让管理员，或将家谱移入回收站后再申请注销。',
+      content: '你是' + familyName + '的管理者。请先将这份家谱移入回收站，再申请注销。',
       confirmText: '去处理'
     }).then(function (result) {
       if (!result.confirm) return;
-      return wx.navigateTo({ url: '/pages/family-manage/index?familyId=' + details.familyId + '&section=collaborators' });
+      return wx.navigateTo({ url: '/pages/family-manage/index?familyId=' + encodeURIComponent(details.familyId) });
     }).catch(function (modalError) {
       wx.showToast({ title: api.userMessage(modalError, '注销申请失败'), icon: 'none' });
     });

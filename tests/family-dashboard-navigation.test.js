@@ -16,7 +16,7 @@ test('家庭卡片只展示资料，管理操作位于卡片之外', function ()
   const card = template.slice(template.indexOf('class="family-hero surface-card"'), template.indexOf('<view class="family-actions"'));
   assert.match(card, /family-card-arrow/);
   assert.doesNotMatch(card, /bindtap="openMembership"|invite-button|progress-track|contribution-entry|family-profile-entry/);
-  assert.match(template, /class="family-actions"[\s\S]*class="invite-button"[^>]*open-type="share"/);
+  assert.match(template, /class="family-actions"><text class="family-role"/);
   assert.match(template, /setting-row" bindtap="openMembership"/);
   assert.match(template, /setting-row" bindtap="openContributions"/);
 
@@ -46,15 +46,15 @@ test('家庭卡片只展示资料，管理操作位于卡片之外', function ()
   assert.equal(navigations.length, 6);
 });
 
-test('家庭页四项统计均提供对应入口', function () {
+test('家庭页统计提供人物、关系和待处理入口', function () {
   const template = read('miniprogram/pages/members/index.wxml');
   const source = read('assets/family-profile/members.js');
   assert.match(template, /bindtap="openPersonList"/);
   assert.match(template, /bindtap="openGraph"/);
-  assert.match(template, /bindtap="openCollaborators"/);
+  assert.doesNotMatch(template, /已加入的家人|openCollaborators|collaboratorCount/);
   assert.match(template, /bindtap="openPendingChanges"/);
   assert.match(source, /pages\/person-list\/index\?familyId=/);
-  assert.match(source, /section=collaborators/);
+  assert.doesNotMatch(source, /openCollaborators|section=collaborators/);
   assert.match(source, /pages\/change-list\/index\?familyId=/);
   assert.match(source, /app\.openFullGraph/);
 });
@@ -78,11 +78,12 @@ test('家庭页集中家谱管理入口并移除最近动态', function () {
     openActivity: '家谱变更历史',
     openFamilyBackup: '完整家庭备份',
     openDisplaySettings: '家谱显示设置',
-    openNotificationSettings: '订阅微信提醒',
-    openFamilyManage: '家人权限与家谱管理'
+    openFamilyManage: '家谱操作'
   };
   const managementList = template.slice(template.indexOf('>家谱管理</text>'), template.indexOf('class="family-upgrade"'));
   assert.equal((managementList.match(/class="setting-row"/g) || []).length, Object.keys(singleLineEntries).length);
+  assert.doesNotMatch(template, /待处理事项提醒|openNotificationSettings|showNotificationPrompt/);
+  assert.match(template, /bindtap="reviewChange"/);
   assert.doesNotMatch(managementList, /class="setting-desc"/);
   for (const [handler, title] of Object.entries(singleLineEntries)) {
     const row = managementList.match(new RegExp(`<view[^>]*class="setting-row"[^>]*bindtap="${handler}"[^>]*>([^\\n]*)</view>`));
@@ -123,30 +124,23 @@ test('家庭页顶部卡片在窄屏完整展示家谱名称', function () {
   assert.match(style, /\.family-name\s*\{[^}]*flex:\s*1[^}]*white-space:\s*normal[^}]*overflow-wrap:\s*anywhere/);
   assert.match(style, /\.family-fact-label\s*\{[^}]*width:\s*2\.5em/);
   assert.match(style, /\.family-fact-value\s*\{[^}]*min-width:\s*0/);
-  assert.match(style, /\.invite-button\s*\{[^}]*min-height:\s*44px/);
+  assert.match(style, /\.family-role\s*\{[^}]*min-width:\s*0/);
   assert.doesNotMatch(style, /\.family-name\s*\{[^}]*text-overflow:\s*ellipsis/);
 });
 
-test('家庭页顶部转发下方直接展示资料完整度，家谱工具栏和人物操作继续提供转发', function () {
+test('家庭页角色行后紧接资料完整度，移除家谱和人物的转发操作', function () {
   const familyTemplate = read('miniprogram/pages/members/index.wxml');
   const treeTemplate = read('miniprogram/pages/tree/index.wxml');
   const largeScreenStyle = read('miniprogram/styles/large-screen.wxss');
 
-  assert.match(familyTemplate, /class="family-actions"[^\n]*open-type="share" data-forward-view="full"[^\n]*<\/view>\s*<view class="family-completion"/);
+  assert.match(familyTemplate, /class="family-actions"><text class="family-role"[^\n]*<\/text><\/view>\s*<view class="family-completion"/);
   assert.match(largeScreenStyle, /@media \(min-width: 1024px\)[\s\S]*?\.family-page \.family-actions,\s*page \.family-page \.family-completion[^{}]*\{ grid-column:1 \/ -1; \}/);
-  assert.match(treeTemplate, /class="toolbar-share[^"]*"[^>]*open-type="share" data-forward-view="full"/);
-  assert.match(treeTemplate, /open-type="share" data-forward-view="perspective"/);
-});
-
-test('人物视角转发的原生按钮跨两列，与人物操作卡对齐', function () {
-  const template = read('miniprogram/pages/tree/index.wxml');
-  const style = read('miniprogram/pages/tree/index.wxss');
-  assert.equal((template.match(/class="action-cell action-cell-wide forward-person"/g) || []).length, 2);
-  assert.match(style, /\.action-cell-wide\s*\{\s*grid-column: 1 \/ -1;/);
-  const buttonStyle = style.match(/\.action-grid button\.forward-person\s*\{([^}]+)\}/)[1];
-  for (const property of ['box-sizing: border-box', 'width: 100%', 'min-width: 0', 'max-width: none', 'margin: 0', 'font: inherit', 'overflow-wrap: anywhere']) {
-    assert.ok(buttonStyle.split(';').map(value => value.trim()).includes(property), property);
+  for (const template of [familyTemplate, treeTemplate]) {
+    assert.doesNotMatch(template, /open-type="share"|data-forward-view|forward-card|正在准备转发/);
   }
+  assert.match(treeTemplate, /bindtap="openExportSheet"/);
+  assert.match(treeTemplate, /bindtap="openMemberDetail"/);
+  assert.match(treeTemplate, /bindtap="chooseRelation"/);
 });
 
 test('成员列表可搜索并进入人物资料', function () {

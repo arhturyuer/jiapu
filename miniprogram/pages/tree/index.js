@@ -17,11 +17,9 @@ const childRank = require('../../utils/child-rank');
 const personDate = require('../../utils/person-date');
 const memberActions = require('../../utils/member-actions');
 const adAccess = require('../../utils/ad-access');
-const familyForward = require('../../utils/family-forward');
 const shareCard = require('../../utils/share-card');
 const posterInvite = require('../../utils/poster-invite');
 const treePosterFlow = require('../../utils/tree-poster-flow');
-const subscribeNotifications = require('../../utils/subscribe-notifications');
 const myMiniProgramGuide = require('../../utils/my-miniprogram-guide');
 
 const MAX_INTERACTIVE_NODES = 80;
@@ -94,11 +92,8 @@ Page(launchAd.wrap(myMiniProgramGuide.wrap(graphGesturePage.wrap(Object.assign({
     childOrderSaving: false,
     perspectiveKeyword: '',
     perspectiveResults: [],
-    familyForward: null,
-    personForward: null,
     systemShareCard: shareCard.create({ kind: 'discovery' }),
-    posterGenerating: false,
-    notificationTemplates: null
+    posterGenerating: false
   },
 
   onShow: function () {
@@ -111,27 +106,7 @@ Page(launchAd.wrap(myMiniProgramGuide.wrap(graphGesturePage.wrap(Object.assign({
     adAccess.hide(this, 'treeTop');
     this._adPageHidden = false;
     this.loadPage(pendingView);
-    this.loadNotificationTemplates();
     this.syncPageOrientationSoon();
-  },
-
-  loadNotificationTemplates: function () {
-    const self = this;
-    return subscribeNotifications.loadTemplates().then(function (templates) {
-      self.setData({ notificationTemplates: templates });
-    }).catch(function () {});
-  },
-
-  requestNotifications: function (options) {
-    const self = this;
-    const silent = options && options.silent === true;
-    this._myMiniProgramNotificationsActive = true;
-    return subscribeNotifications.request(this.data.notificationTemplates, this.data.currentRole === 'admin').then(function (result) {
-      self._myMiniProgramNotificationsActive = false;
-      if (!silent) subscribeNotifications.showResult(result);
-    }, function () {
-      self._myMiniProgramNotificationsActive = false;
-    });
   },
 
   onHide: function () {
@@ -194,7 +169,6 @@ Page(launchAd.wrap(myMiniProgramGuide.wrap(graphGesturePage.wrap(Object.assign({
         this._myMiniProgramGraphScope = myMiniProgramGuide.scope(app);
         this._myMiniProgramGraphFamilyId = currentFamily._id;
       }
-      this.prepareForward();
       this.showNewFamilyTour(currentFamily._id, requestId);
       return Promise.all([this.refreshTreeAd(), this.preloadMemberAd()]);
     }
@@ -285,7 +259,6 @@ Page(launchAd.wrap(myMiniProgramGuide.wrap(graphGesturePage.wrap(Object.assign({
           self.setData({ systemShareCard: card });
         });
         app.setCurrentFamily(data.family);
-        self.prepareForward();
         const focusPersonId = !pendingView && returnFocus && returnFocus.familyId === data.family._id
           && persons.some(function (person) { return person._id === returnFocus.personId; }) ? returnFocus.personId : '';
         self.renderGraph(mode, personId, {
@@ -338,7 +311,7 @@ Page(launchAd.wrap(myMiniProgramGuide.wrap(graphGesturePage.wrap(Object.assign({
       wx.removeStorageSync(tourKey);
       wx.showModal({
         title: '这是你的第一张家谱',
-        content: '拖动和缩放查看关系；点击一位家人可以查看资料、添加亲属。完成后可点「转发」，让家人查看家谱。',
+        content: '拖动和缩放查看关系；点击一位家人可以查看资料、添加亲属。',
         confirmText: '开始看看',
         showCancel: false,
         complete: function () { if (requestId === self._loadRequestId) self._myMiniProgramTourActive = false; }
@@ -915,15 +888,6 @@ Page(launchAd.wrap(myMiniProgramGuide.wrap(graphGesturePage.wrap(Object.assign({
     wx.navigateTo({ url: '/pages/examples/index' });
   },
 
-  showAcceptInviteHelp: function () {
-    wx.showModal({
-      title: '查看家人分享',
-      content: '请在微信中打开家人发来的家谱卡片，再点「查看家谱」。',
-      showCancel: false,
-      confirmText: '知道了'
-    });
-  },
-
   openPrivacy: function () {
     wx.navigateTo({ url: '/pages/privacy/index' });
   },
@@ -996,7 +960,6 @@ Page(launchAd.wrap(myMiniProgramGuide.wrap(graphGesturePage.wrap(Object.assign({
       showMemberSheet: true,
       memberAdReserved: adAccess.reserveMemberSpace(app, family, this)
     });
-    this.prepareForward(person);
     return adAccess.openMember(this, app, family);
   },
   decorateSelectedPerson: function (person) {
@@ -1286,17 +1249,7 @@ Page(launchAd.wrap(myMiniProgramGuide.wrap(graphGesturePage.wrap(Object.assign({
   showMemberAd: function (event) { adAccess.loaded(this, true, event); },
   openAdMembership: function () { adAccess.openMembership(this, app, true); },
 
-  prepareForward: function (person) {
-    return familyForward.prepare(this, app, 'tree-forward-card', person);
-  },
-
-  retryForward: function (event) {
-    return this.prepareForward(event.currentTarget.dataset.forwardView === 'perspective' ? this.data.selectedPerson : null);
-  },
-
-  onShareAppMessage: function (event) {
-    const share = familyForward.forward(this, app, event);
-    if (share || (event && event.from === 'button')) return share || undefined;
+  onShareAppMessage: function () {
     const discovery = this.data.systemShareCard || shareCard.create({ kind: 'discovery' });
     api.call('share.record', { stage: 'prepared', kind: 'discovery' }).catch(function () {});
     return {

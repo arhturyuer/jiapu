@@ -2,12 +2,32 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
+const { createRequire } = require('node:module');
 
 const root = path.resolve(__dirname, '..');
 const userMessage = require('../miniprogram/utils/user-message');
 
 function read(relativePath) {
   return fs.readFileSync(path.join(root, relativePath), 'utf8');
+}
+
+function loadPage(file, wx, api) {
+  const pageRequire = createRequire(path.join(root, file));
+  let definition;
+  vm.runInNewContext(read(file), {
+    Page: value => { definition = value; },
+    getApp: () => ({ globalData: {} }),
+    require(name) {
+      if (name === '../../utils/launch-ad') return { wrap: value => value };
+      if (name === '../../utils/api') return api;
+      return pageRequire(name);
+    },
+    wx
+  });
+  return Object.assign(definition, {
+    setData(update) { Object.assign(this.data, update); }
+  });
 }
 
 test('统一错误语言覆盖常见分类并保留问题编号', function () {
@@ -59,9 +79,100 @@ test('重点页面不直接展示内部名词或原始动态值', function () {
 test('历史筛选使用受控动作值，未知变化有用户语言兜底', function () {
   const activity = read('miniprogram/pages/activity/index.js');
   assert.match(activity, /key: 'person\.createRelated', label: '添加家庭成员'/);
-  assert.match(activity, /key: 'membership\.updateRole', label: '调整家人权限'/);
+  assert.match(activity, /key: 'membership\.updateRole', label: '调整访问权限'/);
   assert.match(activity, /action: option\.key/);
   assert.match(activity, /summaryText:[^\n]*'其他家谱变化'/);
+});
+
+test('变更历史仅按类型和日期查询，保留操作人、翻页与免费提示', async function () {
+  const template = read('miniprogram/pages/activity/index.wxml');
+  assert.doesNotMatch(template, /操作人|输入家人名字|inputActor|filter-input/);
+  assert.match(template, /{{item\.actorName \|\| '家庭成员'}}/);
+  assert.match(template, /免费版显示最近 20 条/);
+
+  const requests = [];
+  const page = loadPage('miniprogram/pages/activity/index.js', {
+    showToast: ({ title }) => assert.fail(title)
+  }, {
+    async call(type, query) {
+      requests.push({ type, ...query });
+      return {
+        items: [{ _id: query.cursor ? 'older' : 'recent', actorName: '测试录谱人', action: 'person.update', summary: '更新人物资料', createdAt: '2026-11-23T08:00:00.000Z' }],
+        hasMore: Boolean(query.action && !query.cursor),
+        nextCursor: query.action && !query.cursor ? 'next' : '',
+        membershipRequired: !query.action
+      };
+    }
+  });
+  await page.onLoad({ familyId: 'test-family' });
+  assert.equal(page.data.membershipRequired, true);
+  assert.equal(page.data.items[0].actorName, '测试录谱人');
+  const actionIndex = page.data.actionOptions.findIndex(option => option.key === 'person.update');
+  page.changeAction({ detail: { value: String(actionIndex) } });
+  page.changeFrom({ detail: { value: '2026-11-01' } });
+  page.changeTo({ detail: { value: '2026-11-23' } });
+  await page.applyFilters();
+  assert.equal(page.data.membershipRequired, false);
+  await page.loadMore();
+  assert.deepEqual(Array.from(page.data.items, item => item._id), ['recent', 'older']);
+  await page.clearFilters();
+  assert.equal(page.data.actionLabel, '全部变化');
+  assert.equal(page.data.toDate, '');
+  assert.deepEqual(Array.from(page.data.items, item => item._id), ['recent']);
+
+  const unfiltered = { type: 'family.activity.list', familyId: 'test-family', pageSize: 30, cursor: '', action: '', from: '', to: '' };
+  const filtered = { ...unfiltered, action: 'person.update', from: '2026-11-01', to: '2026-11-23T23:59:59+08:00' };
+  assert.deepEqual(requests, [unfiltered, filtered, { ...filtered, cursor: 'next' }, unfiltered]);
+});
+
+test('隐私中心、协议和关于页统一说明家谱由一位管理者编辑和管理', function () {
+  const wording = /每份家谱由一位管理者编辑和管理。/;
+  const formerCollaboration = /共同|协作|修改申请|管理员审核|管理角色|最后一名管理员/;
+  const titles = [];
+  const legalPage = loadPage('miniprogram/pages/legal/index.js', {
+    setNavigationBarTitle: ({ title }) => titles.push(title)
+  });
+  for (const type of ['privacy', 'terms']) {
+    legalPage.onLoad({ type });
+    assert.match(JSON.stringify(legalPage.data.content), wording);
+    assert.doesNotMatch(JSON.stringify(legalPage.data.content), formerCollaboration);
+  }
+  assert.deepEqual(titles, ['有谱隐私政策', '有谱服务协议']);
+  legalPage.onLoad({ type: 'privacy' });
+  assert.match(JSON.stringify(legalPage.data.content), /建谱后 7 天内是否有家人加入/);
+  legalPage.onLoad({ type: 'membership' });
+  assert.match(JSON.stringify(legalPage.data.content), /原家庭会员继续按原期限在原家谱共享/);
+
+  for (const file of ['privacy', 'about']) {
+    const template = read('miniprogram/pages/' + file + '/index.wxml');
+    assert.match(template, wording);
+    assert.doesNotMatch(template, formerCollaboration);
+  }
+});
+
+test('隐私中心说明注销与家谱资料留存，受限时打开对应家谱操作页', async function () {
+  const dialogs = [];
+  const routes = [];
+  const page = loadPage('miniprogram/pages/privacy/index.js', {
+    async showModal(options) { dialogs.push(options); return { confirm: true }; },
+    async navigateTo({ url }) { routes.push(url); },
+    showToast: ({ title }) => assert.fail(title)
+  }, {
+    async call(type) {
+      assert.equal(type, 'account.requestDeletion');
+      throw Object.assign(new Error('仍在管理家谱'), {
+        code: 'LAST_ADMIN',
+        details: { familyId: 'family&1', familyName: '测试家谱' }
+      });
+    }
+  });
+  await page.requestDeletion();
+  assert.equal(dialogs.length, 2);
+  assert.match(dialogs[0].content, /7 天冷静期.*清除你的账户资料.*人物资料按家谱的保存规则处理/);
+  assert.match(dialogs[1].content, /你是“测试家谱”的管理者。请先将这份家谱移入回收站/);
+  assert.doesNotMatch(dialogs[1].content, /转让|最后一名/);
+  assert.deepEqual(routes, ['/pages/family-manage/index?familyId=family%261']);
+  assert.equal(page.data.deleting, false);
 });
 
 test('举报类型和备份失败信息均使用安全映射', function () {

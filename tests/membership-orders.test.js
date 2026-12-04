@@ -45,7 +45,7 @@ function order(status) {
   };
 }
 
-test('会员页首次加载会读取当前家谱订单并自动确认最近待确认订单', async function () {
+test('会员页首次加载会读取本人历史订单并自动确认最近待确认订单', async function () {
   const api = require('../miniprogram/utils/api');
   const previousCall = api.call;
   const wxState = installWx();
@@ -69,10 +69,9 @@ test('会员页首次加载会读取当前家谱订单并自动确认最近待�
   };
   try {
     const page = createPage(loadPage(app));
-    page.onLoad({ familyId: 'family-1' });
     await page.onShow();
 
-    assert.deepEqual(calls.find(function (call) { return call.type === 'membership.listRecords'; }).payload, { familyId: 'family-1', pageSize: 10, cursor: '' });
+    assert.deepEqual(calls.find(function (call) { return call.type === 'membership.listRecords'; }).payload, { scope: 'personal', pageSize: 10, cursor: '' });
     assert.equal(calls.filter(function (call) { return call.type === 'payment.getOrder'; }).length, 1);
     assert.equal(page.data.orders[0].status, 'fulfilled');
     assert.equal(page.data.membership.active, true);

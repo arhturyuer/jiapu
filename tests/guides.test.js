@@ -33,10 +33,21 @@ test('迁入八篇指南保留正文、问答、slug、关联，重跑不覆盖�
     const stored = f.db.get('guides', guideId(row.slug));
     const texts = stored.published.body.content.flatMap(node => node.content || []).map(node => node.text);
     if (row.slug === 'invite-family') {
-      assert.match(texts.join(' '), /直接打开微信好友选择/);
-      assert.doesNotMatch(texts.join(' '), /共同维护|提交修改申请/);
+      assert.equal(stored.published.title, '怎样查看家人的家谱');
+      assert.match(texts.join(' '), /已有家谱卡片.*微信扫一扫.*只读查看.*已有访问权限时，可直接/);
+      assert.doesNotMatch(texts.join(' '), /「转发」|直接打开微信好友选择|共同维护|提交修改申请|转让管理权|加入|家谱访问管理/);
+    } else if (row.slug === 'protect-family-privacy') {
+      assert.match(texts.join(' '), /请核对接收者，避免公开传播/);
+      assert.doesNotMatch(texts.join(' '), /按家庭页权限及时撤销/);
     } else {
-      for (const pair of row.sections.concat(row.questions)) for (const text of pair) assert.ok(texts.includes(text), row.slug);
+      for (const pair of row.sections.concat(row.questions)) {
+        for (const text of pair) {
+          const expected = row.slug === 'export-print-pdf'
+            ? text.replace('真实家谱 PDF 属于所选家谱的家庭会员权益，有效家庭成员共享。', '真实家谱 PDF 是家谱会员权益。开通后可导出本人有权访问的家谱。')
+            : text;
+          assert.ok(texts.includes(expected), row.slug);
+        }
+      }
     }
     assert.deepEqual(stored.published.related, row.related);
   }

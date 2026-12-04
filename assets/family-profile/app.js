@@ -15,7 +15,7 @@ const MEMBERSHIP_STATUS_TTL = 5 * 60 * 1000;
 function emptyDataCache() {
   return {
     familyPages: { active: cacheEntry(), all: cacheEntry() },
-    graph: {}, dashboard: {}, familyProfile: {}, personDetail: {}, examplesList: {}, example: {}, invites: {},
+    graph: {}, dashboard: {}, familyProfile: {}, personDetail: {}, examplesList: {}, example: {},
     contributionSummary: {}, contributionList: {}, preference: {}, membershipStatus: {}, profile: cacheEntry()
   };
 }
@@ -423,8 +423,8 @@ App({
     const self = this;
     return this.loadCached(entry, function () {
       return api.call('membership.status', { familyId: familyId }).then(function (data) {
-        const expiresAt = data.membership && !data.membership.lifetime && data.membership.active
-          ? new Date(data.membership.expiresAt).getTime() : NaN;
+        const membership = data.effectiveMembership || data.membership;
+        const expiresAt = membership && !membership.lifetime && membership.active ? new Date(membership.expiresAt).getTime() : NaN;
         entry.ttl = Number.isFinite(expiresAt) ? Math.max(1, Math.min(MEMBERSHIP_STATUS_TTL, expiresAt - Date.now())) : MEMBERSHIP_STATUS_TTL;
         return data;
       });
@@ -451,15 +451,22 @@ App({
     const at = Math.min(Date.now(), asOf);
     if (data.membershipStatus && data.membershipStatus.family && data.membershipStatus.family._id === familyId) {
       const entry = this.getCacheEntry('membershipStatus', this.globalData.environment + '|' + familyId);
-      const expiry = data.membershipStatus.membership && data.membershipStatus.membership.active && !data.membershipStatus.membership.lifetime
-        ? new Date(data.membershipStatus.membership.expiresAt).getTime() : NaN;
-      if (!Number.isFinite(expiry) || expiry > Date.now()) {
+      const membership = data.membershipStatus.effectiveMembership || data.membershipStatus.membership;
+      const expiry = membership && membership.active && !membership.lifetime ? new Date(membership.expiresAt).getTime() : NaN;
+      if (asOf > (this._accountMembershipInvalidatedAt || 0) && (!Number.isFinite(expiry) || expiry > Date.now())) {
         this.updateEntry(entry, Object.assign({}, data.membershipStatus, { family: data.family })); entry.familyId = familyId; entry.updatedAt = at;
         entry.ttl = Number.isFinite(expiry) ? Math.max(1, Math.min(MEMBERSHIP_STATUS_TTL, expiry - at)) : MEMBERSHIP_STATUS_TTL;
       }
     }
     const count = data.pendingCount !== undefined ? data.pendingCount : data.stats && data.stats.pendingCount;
     if (count !== undefined) this.setPendingBadgeCount(familyId, data.family.currentRole === 'viewer' ? 0 : count, at, data.family.currentRole);
+  },
+
+  invalidateAccountMembership: function () {
+    this._accountMembershipInvalidatedAt = Date.now();
+    this.invalidateMembershipStatus();
+    this.invalidateCache({ families: true });
+    Object.values(this.dataCache.dashboard || {}).forEach(entry => this.invalidateEntry(entry));
   },
 
   invalidateMembershipStatus: function (familyId, verifiedFamily) {
@@ -530,15 +537,6 @@ App({
   getPreference: function (familyId, options) {
     return this.loadCached(this.getCacheEntry('preference', familyId), function () {
       return api.call('family.getPreference', { familyId: familyId });
-    }, options);
-  },
-
-  getInvites: function (familyId, cursor, options) {
-    const pageCursor = cursor || '';
-    const entry = this.getCacheEntry('invites', familyId + '|' + pageCursor);
-    entry.familyId = familyId;
-    return this.loadCached(entry, function () {
-      return api.call('invite.list', { familyId: familyId, pageSize: 50, cursor: pageCursor });
     }, options);
   },
 
@@ -618,13 +616,6 @@ App({
     }, this);
     this.globalData.familyList = this.globalData.familyList.map(function (item) { return item._id === family._id ? family : item; });
     if (this.getCurrentFamily() && this.getCurrentFamily()._id === family._id) this.setCurrentFamily(family);
-  },
-
-  invalidateInvites: function (familyId) {
-    Object.keys(this.dataCache.invites || {}).forEach(function (key) {
-      const entry = this.dataCache.invites[key];
-      if (entry.familyId === familyId) this.invalidateEntry(entry);
-    }, this);
   },
 
   clearCachedAccess: function (familyId) {
@@ -729,7 +720,6 @@ App({
       const entry = this.dataCache.personDetail[key];
       if (entry.data && entry.data.person && entry.data.person.familyId === familyId) this.invalidateEntry(entry);
     }, this);
-    this.invalidateInvites(familyId);
   },
 
   clearPendingBadge: function () {

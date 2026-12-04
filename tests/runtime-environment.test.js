@@ -11,20 +11,28 @@ function runtime(version) {
   };
 }
 
-test('官方小程序版本将开发版路由到 staging，体验版和正式版路由到 production', function () {
+test('仓库小程序开发版走共享测试区，直接上传的体验版和正式版走生产', function () {
   const environment = loadEnvironment();
-  assert.equal(environment.resolveRuntimeEnvironment(runtime('develop')).active, 'staging');
-  assert.equal(environment.resolveRuntimeEnvironment(runtime('trial')).active, 'production');
-  assert.equal(environment.resolveRuntimeEnvironment(runtime('release')).active, 'production');
+  for (const [version, active, userApi] of [
+    ['develop', 'staging', 'youpuUserApiTest'],
+    ['trial', 'production', 'youpuUserApi'],
+    ['release', 'production', 'youpuUserApi'],
+    ['future', 'staging', 'youpuUserApiTest']
+  ]) {
+    const route = environment.resolveRuntimeEnvironment(runtime(version));
+    assert.equal(route.active, active, version);
+    assert.equal(route.environment.userApi, userApi);
+    assert.equal(route.runtimeVersion, version);
+  }
 });
 
-test('账号信息缺失、异常或未知版本安全降级到 staging', function () {
+test('仓库小程序遇到账号信息缺失或异常时仍使用 staging', function () {
   const environment = loadEnvironment();
   assert.equal(environment.resolveRuntimeEnvironment(null).active, 'staging');
   assert.equal(environment.resolveRuntimeEnvironment({
     getAccountInfoSync: function () { throw new Error('unsupported'); }
   }).active, 'staging');
-  assert.equal(environment.resolveRuntimeEnvironment(runtime('future')).active, 'staging');
+  assert.equal(environment.resolveRuntimeEnvironment(runtime('')).runtimeVersion, 'unknown');
 });
 
 test('两个区连接同一环境并使用不同函数', function () {

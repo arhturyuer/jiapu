@@ -36,7 +36,7 @@ function createService(options) {
       return rows.data[0];
     }
     const access = await requireMembership(input.familyId, ROLES, scope, openid);
-    assert(entitlement(access.family).active, 'MEMBERSHIP_REQUIRED', 'PDF 导出是家庭会员权益，请先开通会员');
+    assert((await entitlement(access.family, scope, openid)).active, 'MEMBERSHIP_REQUIRED', 'PDF 导出是家谱会员权益，请先开通会员');
     return access.family;
   }
   function inputFrom(event) {

@@ -119,7 +119,10 @@ function call(type, data) {
             if (app && app.invalidateMembershipStatus && ['membership.redeem', 'payment.reconcileNow', 'payment.mockComplete', 'payment.mockRefund',
               'family.archive', 'family.restore', 'membership.leave', 'membership.transferAdmin', 'membership.updateRole',
               'account.requestDeletion', 'account.cancelDeletion', 'account.resetTest'].indexOf(type) >= 0) {
-              app.invalidateMembershipStatus(payload.familyId || '');
+              const order = result.data && result.data.order;
+              if (app.invalidateAccountMembership && (payload.scope === 'personal' || order && order.scope === 'personal' &&
+                ['fulfilled', 'refunded'].includes(order.status))) app.invalidateAccountMembership();
+              else app.invalidateMembershipStatus(payload.familyId || '');
             }
             if (app && ['account.requestDeletion', 'account.cancelDeletion', 'account.resetTest'].indexOf(type) >= 0) {
               if (app.clearLoginCache) app.clearLoginCache(); else app.loginUpdatedAt = 0;

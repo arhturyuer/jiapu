@@ -3,7 +3,7 @@
   <view class="page-shell" wx:elif="{{error}}"><view class="empty-panel"><text class="empty-title">无法打开资料</text><text class="empty-description">{{error}}</text><button class="secondary-button" bindtap="retry">重新加载</button></view></view>
   <view class="page-shell family-reading-page {{editing ? 'profile-editing-page' : ''}}" wx:else>
     <view class="profile-paper surface-card" wx:if="{{!editing}}">
-      <view class="profile-header"><text class="profile-name">{{family.name || '未填写'}}</text><view class="profile-toolbar"><text class="profile-access">已加入家人可见</text><button plain="true" class="profile-text-button" wx:if="{{isAdmin}}" bindtap="edit">编辑资料</button></view></view>
+      <view class="profile-header"><text class="profile-name">{{family.name || '未填写'}}</text><view class="profile-toolbar" wx:if="{{isAdmin}}"><button plain="true" class="profile-text-button" bindtap="edit">编辑资料</button></view></view>
       <view class="profile-section profile-introduction"><text class="profile-section-title">简介</text><text class="profile-body profile-description {{!family.description ? 'profile-unfilled' : ''}}">{{family.description || '未填写'}}</text></view>
       <view class="profile-section" id="profile-overview"><text class="profile-section-title">家族概况</text><view class="profile-facts"><view class="profile-fact" wx:for="{{facts}}" wx:key="key"><text class="profile-fact-label">{{item.label}}</text><text class="profile-fact-value {{!item.value ? 'profile-unfilled' : ''}}">{{item.value || '未填写'}}</text></view></view></view>
       <view class="profile-section" id="profile-generationPoem"><text class="profile-section-title">字辈</text><text class="profile-body {{!profile.generationPoem ? 'profile-unfilled' : ''}}">{{profile.generationPoem || '未填写'}}</text></view>
@@ -19,7 +19,7 @@
     </view>
     <view id="field-featuredSection" class="profile-form"><text class="field-label">家庭页重点展示</text><picker range="{{featuredOptions}}" range-key="label" value="{{featuredIndex}}" disabled="{{saving || !canEdit}}" bindchange="changeFeatured"><view class="profile-picker">{{featuredOptions[featuredIndex].label}}　⌄</view></picker><text class="profile-help">在家庭页概况下方展示这部分的简短摘要。内容需先填写。</text></view>
     <text class="profile-error" role="alert" wx:if="{{saveError}}">{{saveError}}</text>
-    <view class="submit-actions profile-edit-dock"><view class="profile-edit-actions"><button class="secondary-button" disabled="{{saving}}" bindtap="cancel">取消</button><button class="primary-button" disabled="{{saving || !hasChanges || !canEdit}}" loading="{{saving}}" bindtap="save">保存资料</button></view></view><text class="profile-help">保存后，已加入这份家谱的家人即可看到。</text>
+    <view class="submit-actions profile-edit-dock"><view class="profile-edit-actions"><button class="secondary-button" disabled="{{saving}}" bindtap="cancel">取消</button><button class="primary-button" disabled="{{saving || !hasChanges || !canEdit}}" loading="{{saving}}" bindtap="save">保存资料</button></view></view><text class="profile-help">保存后，有访问权限的人即可看到。</text>
     </view>
   </view>
 </view>

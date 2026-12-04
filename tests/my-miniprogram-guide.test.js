@@ -143,7 +143,7 @@ test('7 天边界前不提醒，满 7 天任意真实家谱可提醒，总共最
 
 test('首次教学、所有操作弹框、手势、横屏、清屏、加载和空图均重新计时', function (t) {
   const states = [
-    ['_myMiniProgramTourActive', true], ['_myMiniProgramNotificationsActive', true], ['_graphGestureActive', true], ['_gesturePending', {}],
+    ['_myMiniProgramTourActive', true], ['_graphGestureActive', true], ['_gesturePending', {}],
     ['showMemberSheet', true], ['showFamilySheet', true], ['showPerspectiveSheet', true],
     ['showChildOrderSheet', true], ['showExportSheet', true], ['isLandscape', true], ['isCleanScreen', true],
     ['orientationChanging', true], ['posterGenerating', true], ['loading', true], ['loadError', 'fake-error'],

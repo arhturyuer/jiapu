@@ -47,7 +47,10 @@ function getAboutReleaseInfo(wxApi) {
   const currentVersion = getCurrentReleaseVersion(wxApi);
   return {
     currentVersion: currentVersion,
-    releaseNotes: validateReleaseNotes(releaseNotes).map(function (item) {
+    // The archived 1.6.2 note describes collaboration controls since removed from the app.
+    releaseNotes: validateReleaseNotes(releaseNotes).filter(function (item) {
+      return item.version !== '1.6.2';
+    }).map(function (item) {
       return Object.assign({}, item, { isCurrent: Boolean(currentVersion && item.version === currentVersion) });
     })
   };

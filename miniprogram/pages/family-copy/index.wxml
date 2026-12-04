@@ -10,7 +10,7 @@
   <view class="surface-card copy-card">
     <text class="card-title">创建一份独立家谱</text>
     <text class="copy-note">复制人物资料、亲属关系、子女排行和可正常展示的头像。你将成为新家谱的创建者和唯一管理员，两份家谱分别维护。</text>
-    <text class="copy-note">原家谱会员权益和共同维护人员不会复制。邀请、待审核申请、已删除资料和原历史记录也不包含。</text>
+    <text class="copy-note">复制范围为家谱资料，不含原会员权益、访问权限、待处理申请、已删除资料及变更历史。</text>
     <text class="copy-note">免费使用，每人每天（北京时间）最多发起 3 次，同时只能复制一份。网络重试不重复计次；失败后重新发起会占用一次额度。</text>
     <text class="copy-note">开始处理时读取资料，之后原谱的普通编辑不会同步。暂时不可用或复制失败的头像使用默认头像，并在完成后列出。</text>
   </view>

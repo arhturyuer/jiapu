@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const apiModule = require('../cloudfunctions/youpuUserApi/pdf-export');
 const jobsModule = require('../cloudfunctions/youpuJobs/pdf-export');
+const { effectiveEntitlement } = require('../cloudfunctions/youpuUserApi/commerce');
 const renderer = require('../cloudfunctions/youpuJobs/pdf/render');
 const { inflateSync } = require('node:zlib');
 const { createDatabase } = require('./helpers/family-copy-db');
@@ -29,7 +30,7 @@ function harness(role = 'viewer', render, posterCode) {
       const member = (await scope.collection('family_memberships').doc('member').get()).data;
       check(family && family.status === 'active' && member && member.userId === actor && member.familyId === id && member.status === 'active' && roles.includes(member.role), 'NO_PERMISSION');
       return { family, membership: member };
-    }, entitlement: family => ({ active: jobsModule.membershipActive(family) }),
+    }, entitlement: async (family, scope, openid) => effectiveEntitlement((await scope.collection('users').doc(openid).get()).data, family),
     dispatchJob: async (action, taskId) => calls.push({ action, taskId }),
     mutate: async (type, event, openid, callback) => db.runTransaction(async tx => {
       const key = actor + ':' + event.requestId;
@@ -345,4 +346,16 @@ test('隐藏头像与竖排大图跳过照片下载和缺失计数，谱书仍�
     assert.equal((await h.worker.process(created.taskId)).completed, true);
     assert.equal(h.db.get('export_tasks', created.taskId).unavailableMediaCount, mode === 'book' ? 1 : 0);
   }
+});
+
+
+test('个人会员可导出有权访问的免费家谱，退款后无法领取 PDF', async () => {
+  const h = harness();
+  h.db.put('families', 'family', { ...h.db.get('families', 'family'), proLifetime: false });
+  h.db.put('users', 'actor', { status: 'active', personalProLifetime: true });
+  const task = await h.service.create(h.input);
+  const result = await h.worker.process(task.taskId);
+  assert.equal(result.completed, true);
+  h.db.put('users', 'actor', { status: 'active' });
+  await assert.rejects(h.service.downloadUrl({ taskId: task.taskId }), { code: 'MEMBERSHIP_REQUIRED' });
 });

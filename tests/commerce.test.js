@@ -153,10 +153,10 @@ test('支付、历史、备份和回调契约具备服务端发货与安全护�
   assert.doesNotMatch(api, /reconcile_deliver_/);
   assert.match(jobs, /100 \* 1024 \* 1024/);
   assert.match(jobs, /72 \* 60 \* 60 \* 1000/);
-  assert.match(api, /async function familyBackupStatus[\s\S]*?entitlementFromFamily\(access\.family\)\.active/);
-  assert.match(api, /async function familyBackupPartUrl[\s\S]*?entitlementFromFamily\(access\.family\)\.active/);
-  assert.match(jobs, /function hasActiveMembership\(family, now\)/);
-  assert.match(jobs, /家庭会员已失效，未生成完整备份/);
+  assert.match(api, /async function familyBackupStatus[\s\S]*?effectiveEntitlement\(user, access\.family\)\.active/);
+  assert.match(api, /async function familyBackupPartUrl[\s\S]*?effectiveEntitlement\(user, access\.family\)\.active/);
+  assert.match(jobs, /async function authorizeFamilyBackup\(task\)/);
+  assert.match(jobs, /effectiveEntitlement\(user, family\)\.active/);
 });
 
 test('staging 仅通过本机沙箱凭据生成部署清单，并要求云函数消息推送人工绑定', function () {
@@ -233,7 +233,7 @@ test('广告在家庭、我的和成员弹框按配置显示，无 ID 或会员�
     const probe = source.match(/member-ad-measure"[^>]*>[\s\S]*?<\/view>\s*<\/view>\s*<\/view>/)[0];
     assert.match(probe, /member-sheet-ad-measure-slot/);
     assert.doesNotMatch(probe, /<ad-custom/);
-    assert.match(source, /member-sheet-ad-header">\s*<button class="member-sheet-ad-close" aria-label="关闭广告" bindtap="dismissMemberAd">[\s\S]*<button class="member-sheet-membership-link" bindtap="openAdMembership">开会员，全家人免广告<\/button>/);
+    assert.match(source, /member-sheet-ad-header">\s*<button class="member-sheet-ad-close" aria-label="关闭广告" bindtap="dismissMemberAd">[\s\S]*<button class="member-sheet-membership-link" bindtap="openAdMembership">开通家谱会员，免广告<\/button>/);
   });
   ['invite', 'edit-member', 'privacy', 'membership', 'legal'].forEach(function (name) {
     const source = fs.readFileSync(path.join(root, 'miniprogram/pages', name, 'index.wxml'), 'utf8');
@@ -241,24 +241,24 @@ test('广告在家庭、我的和成员弹框按配置显示，无 ID 或会员�
   });
 });
 
-test('会员状态集中家庭页展示，我的页广告另有会员购买入口', function () {
+test('家庭页展示当前权益，我的提供独立家谱会员入口', function () {
   const profile = fs.readFileSync(path.join(root, 'miniprogram/pages/profile/index.wxml'), 'utf8');
   const profileSource = fs.readFileSync(path.join(root, 'miniprogram/pages/profile/index.js'), 'utf8');
   const members = fs.readFileSync(path.join(root, 'miniprogram/pages/members/index.wxml'), 'utf8');
   const display = require('../miniprogram/utils/membership-display');
-  assert.doesNotMatch(profile, /current-family-membership|membershipTierText|bindtap="openMembership"/);
+  assert.match(profile, /<navigator url="\/pages\/membership\/index"[^>]*>[\s\S]*?家谱会员/);
   assert.doesNotMatch(profileSource, /membershipDisplay|openMembership\s*:/);
   assert.match(profileSource, /adAccess\.refresh\(this, app, 'profile', app\.getCurrentFamily\(\)\)/);
   assert.match(profile, /adVisible && adLoaded[\s\S]*bindtap="openAdMembership"/);
   assert.match(members, /setting-row" bindtap="openMembership"[\s\S]*membershipTierText/);
   assert.deepEqual(display.fromFamily({ membership: { active: false } }), {
-    active: false, tierText: '免费版', detailText: '升级后全体家人共享会员权益'
+    active: false, tierText: '免费版', detailText: '开通家谱会员'
   });
   assert.deepEqual(display.fromFamily({ membership: { active: true, lifetime: true } }), {
-    active: true, tierText: '会员版', detailText: '永久有效 · 全体家人共享'
+    active: true, tierText: '家谱会员', detailText: '永久有效'
   });
   assert.deepEqual(display.fromFamily({ membership: { active: true, lifetime: false, expiresAt: '2026-10-01T00:00:00+08:00' } }), {
-    active: true, tierText: '会员版', detailText: '有效至 2026-10-01 · 全体家人共享'
+    active: true, tierText: '家谱会员', detailText: '有效至 2026-10-01'
   });
 });
 

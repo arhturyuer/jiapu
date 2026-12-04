@@ -4,7 +4,6 @@
 .profile-body { display: block; margin-top: 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.85; }
 .profile-description { color: #65706A; }
 .profile-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.profile-access { display: block; color: #65706A; font-size: var(--reading-font-13, 14px); line-height: 1.6; }
 .profile-section { padding: 24px 0; border-bottom: 1px solid #E7EAE5; }
 .profile-section-title { display: block; color: #17231F; font-size: var(--reading-font-18, 18px); font-weight: 600; line-height: 1.6; }
 .profile-facts { margin-top: 14px; }

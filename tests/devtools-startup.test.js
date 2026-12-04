@@ -9,8 +9,15 @@ const { spawnSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 
 test('微信开发版可以在无本机配置的检出中加载', () => {
-  const source = fs.readFileSync(path.join(root, 'miniprogram/config/env.js'), 'utf8');
-  const context = { module: { exports: {} }, require() { throw new Error('Unexpected local dependency'); } };
+  const configDir = path.join(root, 'miniprogram/config');
+  const source = fs.readFileSync(path.join(configDir, 'env.js'), 'utf8');
+  const context = {
+    module: { exports: {} },
+    require(request) {
+      assert.equal(request, './build-target');
+      return require(path.join(configDir, request));
+    }
+  };
   vm.runInNewContext(source, context);
   assert.equal(context.module.exports.active, 'staging');
   assert.equal(context.module.exports.environments.staging.userApi, 'youpuUserApiTest');

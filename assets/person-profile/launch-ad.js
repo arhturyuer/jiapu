@@ -44,7 +44,7 @@ function prepare(app) {
   }).then(function () {
     if (state.phase !== 'checking') return null;
     const family = app.getCurrentFamily();
-    if (!adAccess.eligible(family)) {
+    if (!adAccess.eligible(family, undefined, family && family.effectiveMembership)) {
       state.phase = 'finished';
       return null;
     }
