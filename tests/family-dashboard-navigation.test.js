@@ -44,6 +44,11 @@ test('家庭卡片只展示资料，管理操作位于卡片之外', function ()
     }
   }
   assert.equal(navigations.length, 6);
+  for (const [status, currentRole] of [['active', 'viewer'], ['archived', 'admin'], ['active', 'admin']]) {
+    page.data.currentFamily = { status, currentRole, _id: 'f?1' };
+    page.openFamilyImport();
+  }
+  assert.deepEqual(navigations.slice(6), ['/pages/family-import/index?familyId=f%3F1']);
 });
 
 test('家庭页统计提供人物、关系和待处理入口', function () {
@@ -81,10 +86,14 @@ test('家庭页集中家谱管理入口并移除最近动态', function () {
     openFamilyManage: '家谱操作'
   };
   const managementList = template.slice(template.indexOf('>家谱管理</text>'), template.indexOf('class="family-upgrade"'));
-  assert.equal((managementList.match(/class="setting-row"/g) || []).length, Object.keys(singleLineEntries).length);
+  assert.equal((managementList.match(/class="setting-row"/g) || []).length, Object.keys(singleLineEntries).length + 1);
+  assert.match(managementList, /wx:if="\{\{isAdmin && currentFamily.status === 'active'\}\}"[^>]*bindtap="openFamilyImport"[\s\S]*导入到当前家谱[\s\S]*补充「\{\{currentFamily.name\}\}」的成员和关系/);
+  assert.match(managementList, /新建另一份家谱[\s\S]*<template is="familyStart"/);
+  assert.doesNotMatch(managementList, />新建</);
+  assert.doesNotMatch(read('miniprogram/pages/family-manage/index.wxml'), /openFamilyImport/);
   assert.doesNotMatch(template, /待处理事项提醒|openNotificationSettings|showNotificationPrompt/);
   assert.match(template, /bindtap="reviewChange"/);
-  assert.doesNotMatch(managementList, /class="setting-desc"/);
+  assert.equal((managementList.match(/class="setting-desc"/g) || []).length, 1);
   for (const [handler, title] of Object.entries(singleLineEntries)) {
     const row = managementList.match(new RegExp(`<view[^>]*class="setting-row"[^>]*bindtap="${handler}"[^>]*>([^\\n]*)</view>`));
     assert.ok(row, title);

@@ -10,6 +10,7 @@ const files = {
   'app.js': 'miniprogram/app.js',
   'members.js': 'miniprogram/pages/members/index.js',
   'manage.js': 'miniprogram/pages/family-manage/index.js',
+  'import.js': 'miniprogram/pages/family-import/index.js',
   'read.js': 'miniprogram/pages/family-profile/index.js',
   'edit.js': 'miniprogram/pages/family-profile-edit/index.js',
   'fields.js': 'miniprogram/utils/family-profile.js'
@@ -23,4 +24,19 @@ for (const [name, target] of Object.entries(files)) {
     if (readFileSync(resolve(root, target), 'utf8') !== output) throw new Error('家谱资料发布副本不同步：' + target);
   } else writeFileSync(resolve(root, target), output);
 }
+const importTemplatePath = resolve(root, 'miniprogram/pages/family-import/index.wxml');
+const importTemplate = readFileSync(resolve(root, 'assets/family-profile/import.wxml'), 'utf8');
+const compactTemplate = importTemplate.replace(/>\s+</g, '><').replace(/\{\{[^}]*\}\}/g, expression =>
+  expression.replace(/'[^']*'|"[^"]*"|\s*([?:]|&&|\|\||===|!==|\+)\s*/g,
+    (match, operator) => operator || match)
+).trim() + '\n';
+if (checking) {
+  if (readFileSync(importTemplatePath, 'utf8') !== compactTemplate) throw new Error('家谱导入模板发布副本不同步');
+} else writeFileSync(importTemplatePath, compactTemplate);
+const importStylePath = resolve(root, 'miniprogram/pages/family-import/index.wxss');
+const importStyle = readFileSync(resolve(root, 'assets/family-profile/import.wxss'), 'utf8');
+const compactStyle = importStyle.replace(/\s+/g, ' ').replace(/\s*([{}:;,])\s*/g, '$1').trim() + '\n';
+if (checking) {
+  if (readFileSync(importStylePath, 'utf8') !== compactStyle) throw new Error('家谱导入样式发布副本不同步');
+} else writeFileSync(importStylePath, compactStyle);
 console.log('家谱资料可维护源码与压缩副本' + (checking ? '一致' : '已同步'));

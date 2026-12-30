@@ -184,12 +184,15 @@ test('所有示例入口使用底部创建模块和真实家谱浏览工具', fu
   assert.match(page, /<navigator url="\/pages\/share-intro\/index">认识有谱<\/navigator>/);
   assert.match(page, /<navigator url="\/pages\/guides\/index">修谱指南<\/navigator>/);
   assert.doesNotMatch(page, />示例说明</);
-  assert.match(page, /class="example-create-actions"[\s\S]*bindtap="createFamily">创建我的家谱[\s\S]*bindtap="openExamples">切换家谱示例/);
+  const selector = page.slice(page.indexOf('class="example-selector"'), page.indexOf('class="example-tabs"'));
+  assert.match(selector, /浏览示例家谱[\s\S]*bindtap="openExamples">全部示例/);
+  assert.match(page, /example-public-links[\s\S]*isLandscape && !isLargeDevice[^\n]*bindtap="openExamples">全部示例/);
+  assert.doesNotMatch(page, /切换家谱示例|创建我的家谱/);
   assert.doesNotMatch(page, /tour-mask|showTour/);
   assert.match(style, /\.example-page\.is-landscape \.example-header \{[^}]*display:none/);
   assert.match(style, /\.example-page\.is-landscape \.graph-viewport \{[^}]*flex:1/);
   assert.match(page, /scroll-x[\s\S]*bindtap="selectExampleTab"/);
-  assert.match(page, /example-footer[\s\S]*认识有谱[\s\S]*修谱指南[\s\S]*example-create-actions/);
+  assert.match(page, /example-footer[\s\S]*认识有谱[\s\S]*修谱指南[\s\S]*<template is="familyStart"/);
   assert.match(page, /<button class="toolbar-share" open-type="share" disabled="\{\{loading \|\| error \|\| !example\}\}"><text[^>]*>转发<\/text><\/button>/);
   assert.doesNotMatch(page, /showShareSheet|closeShareSheet|分享示例家谱/);
   assert.doesNotMatch(source, /showShareSheet|startShare|closeShareSheet/);

@@ -353,19 +353,29 @@ test('帮助区域共用于两种账户状态，修谱指南排首位，保留�
   assert.match(template, /class="setting-desc" wx:if="{{feedbackError}}">{{feedbackError}}<\/text>/);
   assert.match(template, /mode="aspectFit" show-menu-by-longpress="{{true}}"/);
   assert.match(template, /binderror="feedbackQrError"/);
-  assert.match(template, /wx:elif="{{feedbackError}}"[\s\S]*bindtap="loadFeedbackGroup"/);
-  assert.match(template, /反馈群暂未开放[\s\S]*open-type="contact"/);
   assert.ok(template.indexOf('<template is="readingHelpEntry"') < template.indexOf('ad-placement'));
   assert.ok(template.indexOf('ad-placement') < template.indexOf('开发版测试工具'));
   assert.doesNotMatch(source, /showFeedbackGroup|\/pages\/feedback-group\/index/);
   assert.match(privacy, /showFeedbackGroup[\s\S]*\/pages\/feedback-group\/index/);
-  assert.match(style, /\.feedback-copy\s*\{[^}]*flex: 1;[^}]*min-width: 0;/);
+  assert.match(style, /\.feedback-copy\s*\{[^}]*flex: 1 1 5em;[^}]*min-width: 0;/);
   assert.match(style, /\.feedback-card\s*\{[^}]*padding: 8rpx 24rpx;/);
-  assert.match(style, /\.feedback-qr-slot\s*\{[^}]*flex: 0 0 120rpx; width: 120rpx; height: 120rpx;/);
-  assert.match(style, /\.feedback-qr-image\s*\{[^}]*width: 120rpx; height: 120rpx; background: #fff;/);
+  assert.match(style, /\.feedback-qr-image\s*\{[^}]*flex: none;[^}]*width: 120rpx; height: 120rpx; background: #fff;/);
   assert.match(style, /\.feedback-copy \.setting-desc\s*\{[^}]*white-space: normal; overflow-wrap: break-word;/);
 });
 
+test('反馈群未开放或加载失败时，客服和重试按钮随内容换行，不受二维码尺寸限制', () => {
+  const template = fs.readFileSync(path.join(root, 'miniprogram/pages/profile/index.wxml'), 'utf8');
+  const style = fs.readFileSync(path.join(root, 'miniprogram/pages/profile/index.wxss'), 'utf8');
+  const card = template.split('class="feedback-card"')[1].split('class="help-divider"')[0];
+  assert.match(card, /反馈群暂未开放/);
+  assert.match(card, /<\/view>\s*<text [^>]*wx:if="{{feedbackLoading}}"[^>]*>[^<]*<\/text>\s*<button class="feedback-action" wx:elif="{{feedbackError}}" bindtap="loadFeedbackGroup">重新加载<\/button>/);
+  assert.match(card, /<image [^>]*wx:elif="{{feedbackAvailable}}"[^>]*><\/image>\s*<button class="feedback-action" wx:else open-type="contact">联系微信客服<\/button>\s*<\/view>/);
+  assert.match(style, /\.feedback-card\s*\{[^}]*flex-wrap: wrap;/);
+  const action = style.match(/\.feedback-card \.feedback-action\s*\{([^}]+)\}/)[1];
+  assert.match(action, /width: auto; max-width: 100%; height: auto;/);
+  assert.match(action, /min-height: max\(88rpx, var\(--reading-target, 44px\)\)/);
+  assert.match(action, /white-space: normal;/);
+});
 
 test('两个反馈群入口持续打开时到期重取，离页清理定时器', async () => {
   for (const standalone of [false, true]) {

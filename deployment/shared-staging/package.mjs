@@ -16,10 +16,15 @@ export function functionDefinition(functionName, config) {
     JOB_FUNCTION_NAMESPACE: envId,
     JOB_DISPATCH_SECRET: config.dispatchSecret
   });
-  if (functionName === jobName) envVariables.BOOTSTRAP_SECRET = config.bootstrapSecret;
+  if (functionName === jobName) {
+    envVariables.BOOTSTRAP_SECRET = config.bootstrapSecret;
+    if (config.importSchemaReady) envVariables.FAMILY_IMPORT_SCHEMA_READY = '1';
+  }
   if (functionName === userName) Object.assign(envVariables, {
     PAYMENT_MODE: 'mock',
     CONTENT_MODERATION_MODE: 'strict',
+    ...(config.importSchemaReady ? { FAMILY_IMPORT_ENABLED: '1' } : {}),
+    ...(config.importSchemaReady && config.importOcrRegion ? { FAMILY_IMPORT_OCR_REGION: config.importOcrRegion } : {}),
     ...(config.testerHashes ? { YOUPU_TEST_OPENID_HASHES: config.testerHashes } : {}),
     ...(config.enrollment ? {
       YOUPU_TEST_ENROLLMENT_HASH: config.enrollment.hash,
@@ -59,8 +64,11 @@ export function packageFunction(functionName, directory, config) {
   if (functionName !== opsName) {
     cpSync(resolve(import.meta.dirname, 'dispatcher.cjs'), resolve(dir, 'job-dispatcher.js'));
   }
+  const isolatedOcr = functionName === userName && config.importSchemaReady && config.importOcrRegion;
+  if (isolatedOcr) cpSync(resolve(import.meta.dirname, 'ocr.cjs'), resolve(dir, 'shared-test-ocr.cjs'));
   writeFileSync(resolve(dir, 'shared-test-settings.json'), JSON.stringify({
-    envId, prefix, appId, functionName, userName, opsName, jobName, timer, taskTimer, collections
+    envId, prefix, appId, functionName, userName, opsName, jobName, timer, taskTimer, collections,
+    ...(isolatedOcr ? { ocrVersion: '1' } : {})
   }));
   writeFileSync(resolve(dir, 'shared-test-cloud.js'), [
     "const { createScopedCloud } = require('./shared-test-runtime.cjs');",

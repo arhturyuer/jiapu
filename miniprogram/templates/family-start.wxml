@@ -1,0 +1,10 @@
+<template name="familyStart">
+  <view class="family-start">
+    <button class="primary-button" data-mode="manual" bindtap="createFamily">
+      <text>手动建谱</text><text class="family-start-hint">从亲人开始</text>
+    </button>
+    <button class="primary-button" data-mode="import" bindtap="createFamily">
+      <text>导入建谱</text><text class="family-start-hint">照片或表格</text>
+    </button>
+  </view>
+</template>

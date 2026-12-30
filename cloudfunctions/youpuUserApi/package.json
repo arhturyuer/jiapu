@@ -8,7 +8,9 @@
     "node": ">=20.19.0"
   },
   "dependencies": {
+    "exceljs": "4.4.0",
     "lunar-javascript": "1.7.7",
+    "tencentcloud-sdk-nodejs-ocr": "4.0.389",
     "tencentcloud-sdk-nodejs-scf": "4.0.389",
     "ws": "8.18.3",
     "wx-server-sdk": "4.0.2"

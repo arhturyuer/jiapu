@@ -1,3 +1,4 @@
+const familyStart = require('../../utils/family-start');
 const environmentConfig = require('../../config/env');
 const contributionEntry = require('../../utils/contribution-entry');
 const navigationPage = require('../../utils/navigation-page');
@@ -145,9 +146,9 @@ Page(launchAd.wrap({
     });
   },
 
-  createFamily: function () {
+  createFamily: function (event) {
     this.closeFamilySheet();
-    wx.navigateTo({ url: '/pages/create-family/index' });
+    wx.navigateTo({ url: familyStart.startUrl(event) });
   },
 
   openExamples: function () { wx.navigateTo({ url: '/pages/examples/index' }); },
@@ -192,6 +193,13 @@ Page(launchAd.wrap({
   openFamilyProfile: function () {
     if (!this.data.currentFamily) return;
     wx.navigateTo({ url: '/pages/family-profile/index?familyId=' + encodeURIComponent(this.data.currentFamily._id) });
+  },
+
+  openFamilyImport: function () {
+    const family = this.data.currentFamily;
+    if (family && family.currentRole === 'admin' && family.status === 'active') {
+      wx.navigateTo({ url: '/pages/family-import/index?familyId=' + encodeURIComponent(family._id) });
+    }
   },
 
   openFamilyManage: function () {

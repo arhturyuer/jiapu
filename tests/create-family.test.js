@@ -8,7 +8,7 @@ const api = require('../miniprogram/utils/api');
 const domain = require('../cloudfunctions/youpuUserApi/domain');
 const graph = require('../miniprogram/utils/graph-layout');
 
-function createPage() {
+function createPage(options) {
   let definition;
   const previousGetApp = global.getApp;
   const previousPage = global.Page;
@@ -25,7 +25,7 @@ function createPage() {
   const page = Object.assign({}, definition);
   page.data = JSON.parse(JSON.stringify(definition.data));
   page.setData = function (patch) { Object.assign(page.data, patch); };
-  page.onLoad({});
+  page.onLoad(options || {});
   return page;
 }
 
@@ -149,7 +149,7 @@ function loadFamilyCreate() {
   };
   const relationStart = source.indexOf('async function createRelationTx(');
   const relationEnd = source.indexOf('\nfunction existingRelationDefinition(', relationStart);
-  const start = source.indexOf('async function familyCreate(');
+  const start = source.indexOf('async function createFamilyTx(');
   const end = source.indexOf('\nasync function familyList(', start);
   assert.ok(relationStart >= 0 && relationEnd > relationStart && start >= 0 && end > start);
   vm.runInNewContext(source.slice(relationStart, relationEnd) + '\n' + source.slice(start, end), context);
@@ -193,4 +193,33 @@ test('服务端只在明确勾选且双亲齐全时创建夫妻关系，数量�
       }
     });
   }
+});
+
+test('手动创建与导入并列，切回选择页后可恢复已填资料', () => {
+  const page = createPage();
+  assert.equal(page.data.manual, false);
+  page.beginManual();
+  input(page, 'startName', '虚构成员');
+  page.previousStep();
+  assert.equal(page.data.manual, false);
+  page.beginManual();
+  assert.equal(page.data.manual, true);
+  assert.equal(page.data.startName, '虚构成员');
+  const template = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/create-family/index.wxml'), 'utf8');
+  assert.match(template, /手动创建[\s\S]*\/pages\/family-import\/index">导入家谱/);
+});
+
+test('手动直达第一步，可切换建谱方式并保留本次输入，普通旧链接仍可选择', () => {
+  const page = createPage({ mode: 'manual', source: 'share_menu', opened: '1' });
+  assert.equal(page.data.manual, true);
+  assert.equal(page.data.step, 1);
+  assert.equal(page.data.source, 'share_menu');
+  input(page, 'startName', '测试长辈');
+  page.previousStep();
+  assert.equal(page.data.manual, false);
+  page.beginManual();
+  assert.equal(page.data.startName, '测试长辈');
+  assert.equal(createPage({ source: 'example' }).data.manual, false);
+  const template = fs.readFileSync(path.join(__dirname, '../miniprogram/pages/create-family/index.wxml'), 'utf8');
+  assert.match(template, /step === 1 \? '切换建谱方式' : '上一步'/);
 });

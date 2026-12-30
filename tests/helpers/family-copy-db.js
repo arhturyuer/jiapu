@@ -1,9 +1,10 @@
 // In-memory CloudBase substitute: transactions serialize, roll back on errors,
 // and query limits/cursors exercise the real worker's pagination and batches.
 function createDatabase() {
+  let sequence = 0;
   let records = new Map(); let tail = Promise.resolve();
   const database = { now: new Date('2026-10-06T10:00:00Z'), queryHook: null, writeHook: null };
-  database.command = { gt: value => ({ op: 'gt', value }), inc: value => ({ op: 'inc', value }) };
+  database.command = { gt: value => ({ op: 'gt', value }), lte: value => ({ op: 'lte', value }), inc: value => ({ op: 'inc', value }) };
   database.serverDate = () => new Date(database.now);
   function scope(state, transactional) {
     return { collection: function (name) {
@@ -15,7 +16,7 @@ function createDatabase() {
           get: async () => {
             if (database.queryHook) await database.queryHook(name, where);
             const values = Array.from(state().entries()).filter(([key]) => key.startsWith(name + '/')).map(([, value]) => structuredClone(value));
-            const filtered = values.filter(row => Object.entries(where).every(([key, value]) => value && value.op === 'gt' ? row[key] > value.value : row[key] === value));
+            const filtered = values.filter(row => Object.entries(where).every(([key, value]) => value?.op === 'gt' ? row[key] > value.value : value?.op === 'lte' ? row[key] <= value.value : row[key] === value));
             filtered.sort((a, b) => {
               for (const [field, direction] of orders) {
                 if (a[field] < b[field]) return direction === 'desc' ? 1 : -1;
@@ -28,7 +29,13 @@ function createDatabase() {
         };
         return api;
       }
-      return Object.assign(query(), { doc: function (id) {
+      return Object.assign(query(), {
+        async add({ data }) {
+          const _id = 'auto-' + ++sequence;
+          await this.doc(_id).set({ data });
+          return { _id };
+        },
+        doc: function (id) {
         const key = name + '/' + id;
         async function write(data, replace) {
           if (database.writeHook) await database.writeHook(name, id, data, transactional);

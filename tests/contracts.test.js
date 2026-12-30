@@ -352,11 +352,17 @@ test('家谱页和家庭页空状态保留创建与示例入口', function () {
   const tree = fs.readFileSync(path.join(root, 'miniprogram/pages/tree/index.wxml'), 'utf8');
   const members = fs.readFileSync(path.join(root, 'miniprogram/pages/members/index.wxml'), 'utf8');
   [tree, members].forEach(function (template) {
-    assert.match(template, />创建家谱</);
+    assert.match(template, /<import src="..\/..\/templates\/family-start.wxml"/);
+    assert.match(template, /empty-guide-actions">\s*<template is="familyStart"/);
     assert.match(template, />浏览示例家谱</);
     assert.doesNotMatch(template, /invite-help|再转发给家人查看/);
-    assert.match(template, /empty-guide-actions/);
   });
+  const buttons = fs.readFileSync(path.join(root, 'miniprogram/templates/family-start.wxml'), 'utf8');
+  assert.match(buttons, /data-mode="manual" bindtap="createFamily">\s*<text>手动建谱<\/text><text[^>]*>从亲人开始/);
+  assert.match(buttons, /data-mode="import" bindtap="createFamily">\s*<text>导入建谱<\/text><text[^>]*>照片或表格/);
+  const style = fs.readFileSync(path.join(root, 'miniprogram/templates/family-start.wxss'), 'utf8');
+  assert.match(style, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
+  assert.match(style, /height: auto;[\s\S]*--reading-target[\s\S]*white-space: normal/);
 });
 
 test('移除客户端转发引导并保留旧客户端接口和字段', function () {

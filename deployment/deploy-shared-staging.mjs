@@ -72,7 +72,10 @@ function deployConfig(metadata) {
     throw new Error('更新测试用户函数需要测试账号名单或限时的首次登记凭证');
   }
   if (!/^[\w-]{1,128}$/.test(operatorUid)) throw new Error('缺少独立测试运营账号 UID');
-  return { ...metadata, bootstrapSecret, dispatchSecret, testerHashes, operatorUid, enrollment };
+  const importSchemaReady = process.env.SHARED_STAGING_FAMILY_IMPORT_SCHEMA_READY === '1';
+  const importOcrRegion = process.env.SHARED_STAGING_FAMILY_IMPORT_OCR_REGION || '';
+  if (importOcrRegion && !/^[a-z]{2}-[a-z0-9-]{2,30}$/.test(importOcrRegion)) throw new Error('家谱识别测试地域无效');
+  return { ...metadata, bootstrapSecret, dispatchSecret, testerHashes, operatorUid, enrollment, importSchemaReady, importOcrRegion };
 }
 
 function functionRules() {

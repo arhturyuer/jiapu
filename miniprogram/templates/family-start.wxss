@@ -1,0 +1,42 @@
+.family-start {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.reading-root .family-start button {
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: var(--reading-target, 48px);
+  margin: 0;
+  padding: 7px 4px;
+  line-height: 1.35;
+  letter-spacing: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-shadow: none;
+}
+
+.family-start-hint {
+  margin-top: 2px;
+  color: #E4EFEA;
+  font-size: var(--reading-font-12, 14px);
+  font-weight: 400;
+}
+
+.reading-root .family-browse-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--reading-target, 44px);
+  margin: 0;
+  padding: 0 8px;
+  background: transparent;
+  color: #245C4A;
+  line-height: 1.4;
+}
+
+.family-browse-link::after { border: none; }

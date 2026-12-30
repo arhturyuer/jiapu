@@ -76,7 +76,7 @@ function call(type, data) {
         error.code = 'CLOUD_FUNCTION_TIMEOUT';
         error.requestId = payload.requestId;
         reject(error);
-      }, CLOUD_CALL_TIMEOUT);
+      }, type === 'familyImport.parse' ? 24000 : CLOUD_CALL_TIMEOUT);
 
       function finish(callback, value) {
         if (settled) return;

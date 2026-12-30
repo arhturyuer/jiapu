@@ -1,3 +1,4 @@
+<import src="../../templates/family-start.wxml" />
 <wxs module="graphGesture" src="../../wxs/graph-gesture.wxs" />
 <import src="../../templates/kinship-card.wxml" />
 <import src="../../templates/my-miniprogram-guide.wxml" />
@@ -25,12 +26,11 @@
   </view>
 
   <view class="empty-panel" wx:elif="{{!currentFamily}}">
-    <view class="empty-mark">谱</view>
-    <text class="empty-title">从一个人开始</text>
-    <text class="empty-description">几分钟建立第一张家谱，开始整理家人的关系。</text>
+    <view class="empty-mark start-mark">谱</view>
+    <text class="empty-title">建立你的第一份家谱</text>
     <view class="empty-guide-actions">
-      <button class="primary-button empty-action" bindtap="openCreateFamily">创建家谱</button>
-      <button class="secondary-button empty-action" bindtap="openExamples">浏览示例家谱</button>
+      <template is="familyStart" />
+      <button class="family-browse-link" bindtap="openExamples">浏览示例家谱</button>
     </view>
   </view>
 
@@ -145,7 +145,7 @@
         </view>
         <text class="family-option-check" wx:if="{{item._id === currentFamily._id}}">已选择</text>
       </view>
-      <button class="secondary-button sheet-button" bindtap="openCreateFamily">创建另一份家谱</button>
+      <button class="secondary-button sheet-button" bindtap="createFamily">创建另一份家谱</button>
     </view>
   </view>
 

@@ -1,3 +1,4 @@
+const familyStart = require('../../utils/family-start');
 const navigationPage = require('../../utils/navigation-page');
 const nodePresentation = require('../../utils/node-presentation');
 const readingGraph = require('../../utils/reading-graph');
@@ -618,10 +619,11 @@ Page(launchAd.wrap(graphGesturePage.wrap({
   toggleSelectedBranch: function () { const person = this.data.selectedPerson; if (!person) return; const collapsed = this.data.collapsedPersonIds.slice(); const index = collapsed.indexOf(person._id); if (index >= 0) collapsed.splice(index, 1); else collapsed.push(person._id); this.renderGraph(this.data.viewMode, this.data.viewpointId, { collapsedPersonIds: collapsed, selectedPersonId: '', statePatch: { collapsedPersonIds: collapsed, selectedPersonId: '', selectedPerson: null, showMemberSheet: false } }); },
   openMemberDetail: function () { if (this.data.selectedPerson) { const personId = this.data.selectedPerson._id; this.closeMemberSheet(); wx.navigateTo({ url: exampleDetailUrl(this.data.slug, personId, this._shareSource) }); } },
   explainCreate: function () { const self = this; wx.showModal({ title: '在自己的家谱中继续', content: '创建自己的家谱后，你可以添加亲属、编辑资料和管理关系。', confirmText: '去创建', success: function (result) { if (result.confirm) self.createFamily(); } }); },
-  createFamily: function () {
-    return growth.create('pages/example/index', this.data.slug, this._shareSource === 'share_menu'
-      ? '/pages/create-family/index?source=share_menu&opened=1&example=' + encodeURIComponent(this.data.slug)
-      : '/pages/create-family/index?source=example&example=' + encodeURIComponent(this.data.slug), this.data.isDefaultEntry ? 'default_example' : '');
+  createFamily: function (event) {
+    const path = familyStart.startUrl(event);
+    const source = this._shareSource === 'share_menu' ? 'share_menu&opened=1' : 'example';
+    const url = path + (path.includes('?') ? '&' : '?') + 'source=' + source + '&example=' + encodeURIComponent(this.data.slug);
+    return growth.create('pages/example/index', this.data.slug, url, this.data.isDefaultEntry ? 'default_example' : '');
   },
   prepareExampleShare: function () {
     const example = this.data.example || {};

@@ -26,6 +26,7 @@
     "pages/family-profile/index",
     "pages/family-profile-edit/index",
     "pages/family-copy/index",
+    "pages/family-import/index",
     "pages/report/index",
     "pages/legal/index",
     "pages/about/index",

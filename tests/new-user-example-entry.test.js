@@ -803,3 +803,60 @@ test('首屏图谱渲染后测量真实工具文字宽度，不按空节点尺�
   assert.match(page.data.graphToolsStyle, /--graph-tool-width:106px/);
   assert.ok(page.data.graphScale > 0);
 });
+
+test('示例页手动与导入直达保留来源，加载和失败时均记录创建点击', async t => {
+  const visits = environment(t);
+  const growth = require('../miniprogram/utils/growth');
+  const calls = [];
+  t.mock.method(api, 'call', async (type, payload) => { calls.push({ type, payload }); return {}; });
+  const page = pageAt('example', exampleApp());
+  page.data.isDefaultEntry = true;
+  page.data.loading = true;
+  await page.createFamily({ currentTarget: { dataset: { mode: 'manual' } } });
+  assert.equal(visits[0].url, '/pages/create-family/index?mode=manual&source=example&example=');
+  growth.enter({ scene: 1007 });
+  page._shareSource = 'share_menu';
+  Object.assign(page.data, { isDefaultEntry: false, loading: false, error: '未加载', slug: 'a&familyId=x' });
+  await page.createFamily({ currentTarget: { dataset: { mode: 'import' } } });
+  assert.equal(visits[1].url, '/pages/family-import/index?source=share_menu&opened=1&example=a%26familyId%3Dx');
+  const clicks = calls.filter(call => call.type === 'growth.record' && call.payload.event === 'create_click');
+  assert.equal(clicks.length, 2);
+  assert.equal(clicks[0].payload.entryType, 'default_example');
+  assert.equal(clicks[1].payload.slug, page.data.slug);
+});
+
+test('空谱页和家庭页新建不传当前谱，切换家谱弹窗仍可选择建谱方式', t => {
+  const visits = environment(t);
+  for (const name of ['tree', 'members']) {
+    const page = pageAt(name, familyApp(null));
+    page.createFamily({ currentTarget: { dataset: { mode: 'manual' } } });
+    assert.equal(visits.at(-1).url, '/pages/create-family/index?mode=manual');
+    page.createFamily({ currentTarget: { dataset: { mode: 'import' } } });
+    assert.equal(visits.at(-1).url, '/pages/family-import/index');
+    page.data.showFamilySheet = true;
+    page.createFamily({ currentTarget: { dataset: {} } });
+    assert.equal(visits.at(-1).url, '/pages/create-family/index');
+    assert.equal(page.data.showFamilySheet, false);
+  }
+});
+
+test('管理员切谱后补录目标跟随页面，只读成员只能新建', t => {
+  const visits = environment(t);
+  const page = pageAt('members', familyApp(null));
+  page.loadDashboard = () => {};
+  page.data.familyList = ['a', 'b', 'c'].map(id => ({
+    _id: id, name: '测试谱' + id, status: 'active', currentRole: id === 'c' ? 'viewer' : 'admin'
+  }));
+  for (const family of page.data.familyList) {
+    page.switchFamily({ currentTarget: { dataset: { id: family._id } } });
+    assert.equal(page.data.currentFamily.name, family.name);
+    assert.equal(page.data.isAdmin, family.currentRole === 'admin');
+    page.openFamilyImport();
+    page.createFamily({ currentTarget: { dataset: { mode: 'import' } } });
+  }
+  assert.deepEqual(visits.map(v => v.url), [
+    '/pages/family-import/index?familyId=a', '/pages/family-import/index',
+    '/pages/family-import/index?familyId=b', '/pages/family-import/index',
+    '/pages/family-import/index'
+  ]);
+});

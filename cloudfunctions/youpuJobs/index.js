@@ -12,11 +12,13 @@ const retentionCleanup = require('./retention-cleanup');
 const maintenanceBatch = require('./maintenance-batch');
 const { effectiveEntitlement } = require('./commerce');
 const guidesSeed = require('./guides-seed');
+const familyImportCleanup = require('./family-import-cleanup');
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV });
 
 const db = cloud.database();
 const ownershipMigration = familyOwnership.createService(db);
+const importCleaner = familyImportCleanup.createCleaner({ db, deleteFiles: deleteFilesStrict, maybeGet });
 const _ = db.command;
 const COLLECTIONS = [
   'users',
@@ -40,6 +42,7 @@ const COLLECTIONS = [
   'export_tasks',
   'family_copy_tasks',
   'family_copy_chunks',
+  'family_import_drafts',
   'payment_orders',
   'payment_events',
   'membership_grants',
@@ -490,6 +493,7 @@ async function purgeFamily(family, allowResume) {
   await preserveFamilyAnalytics(family);
   const deletedFiles = await deleteFamilyMediaFiles(family._id);
   const deletedBackupFiles = await deleteFamilyBackupFiles(family._id);
+  const deletedImportDrafts = process.env.FAMILY_IMPORT_SCHEMA_READY === '1' ? await importCleaner.purgeFamily(family._id) : 0;
   const collections = [
     'family_memberships',
     'user_family_preferences',
@@ -523,7 +527,7 @@ async function purgeFamily(family, allowResume) {
   }, 50000);
   await maintenanceBatch.verifyClaim(db, claim);
   await db.collection('families').doc(family._id).remove();
-  return { familyId: family._id, deletedFiles: deletedFiles, deletedBackupFiles: deletedBackupFiles, removed: removed };
+  return { familyId: family._id, deletedFiles: deletedFiles, deletedBackupFiles: deletedBackupFiles, deletedImportDrafts, removed: removed };
 }
 
 async function purgeArchivedFamilies() {
@@ -1003,6 +1007,7 @@ async function processPendingTestTask() {
 async function retentionRun() {
   return {
     familyCopies: await familyCopyWorker.maintenance(),
+    importFiles: process.env.FAMILY_IMPORT_SCHEMA_READY === '1' ? await importCleaner.cleanup() : 0,
     pdfExports: await pdfWorker.maintenance(),
     pendingNotifications: await recoverPendingNotifications(),
     recoveredDeletions: await recoverStaleDeletions(),

@@ -54,3 +54,13 @@ node deployment/deploy-shared-staging.mjs verify
 共享测试区使用虚构家谱验证管理员与查看者权限、已有卡片和导出小程序码的只读加入、列表重开、退出、历史审批及并发修改。窗口默认和大字号下核对查看方式及导出，开谱、切谱或点开人物不得自动创建转发邀请。旧独立环境的角色迁移证据留在[原交接](../docs/releases/家谱单人管理与只读转发-交接-2026-11-09.md)。新测试区从空集合初始化。
 
 开发版「家庭 → 家谱操作」验证归档、恢复和注销引导，并检查已有卡片与扫码入口。测试运营账号通过 `/youpu-test/` 更新指南草稿、确认当前已发布快照、发布并回读，使用原 slug `invite-family` 和 `protect-family-privacy`。
+
+### 家谱导入
+
+新集合 `test_family_import_drafts` 首次建立沿用本手册的生产授权门槛。核对集合和索引后，设置 `SHARED_STAGING_FAMILY_IMPORT_SCHEMA_READY=1`，在受控配置提供 `SHARED_STAGING_FAMILY_IMPORT_OCR_REGION` 并核验下述隔离版本，再按测试白名单部署用户与任务函数。已有测试集合先用日常 `indexes` 入口核对并补齐 `owner_family_status_id`，保留旧索引，再定向更新测试用户函数。开发版「创建家谱 → 导入家谱」和「家庭 → 家谱管理 → 导入家谱」为验收入口。未命名草稿首次分批入谱后从目标家谱续做，核对列表、角色、保存结果与原件去留。样张仅使用虚构资料，检查服务端回读和清理。详情见[家谱导入说明](../docs/家谱导入说明.md)。
+
+已有集合、开关和清理任务均已核验时，单独修复用户函数走上文 `function youpuUserApiTest`。先核对测试名单和 OCR 地域，再回读运行配置。逐页核对 `familyImport.parse` 返回的文件状态、诊断码和人物关系。仅返回片段或文件失败均不计识别通过。使用标准图和实拍分别记录耗时、定位、误识及漏识。验证同人补空、草稿重开、原件移除、保留已提交记录与后台清理。权限异常先核实执行角色对 `RecognizeTableOCR` 和 `GeneralAccurateOCR` 的授权，不能通过测试部署调整共享权限。
+
+共享测试区的 `youpuUserApiTest` 分两个版本运行。日常定向部署仅更新 `$LATEST`，保留原执行角色 `TCB_QcsRole` 处理草稿与存储。识别请求固定转交同一函数的版本 `1`，角色 `YoupuUserApiTestOcrRole` 仅绑定 `YoupuUserApiTestOcrOnly` 的上述两项操作。不要给共享角色追加 OCR 权限，也不要把默认版本替换成仅有 OCR 权限的角色。部署后分别回读两版本的状态和角色。更换角色或调整隔离版本须经过生产授权与预检。
+
+默认版本先校验测试账号和草稿权限。[测试识别适配器](./shared-staging/ocr.cjs)按环境、函数、版本及方向派生密钥，用 AES-256-GCM 加密请求与返回，校验随机请求标识。隔离版本检查测试名单摘要、15 秒时限、版式与 650 KiB 上限。编号版本保留创建时配置，轮换派发密钥或变更名单时需复核两端一致性。调用失败时不得切换至生产函数。若出现 `FailedOperation.UnOpenError`，先由账号管理员核对[文字识别服务](https://console.cloud.tencent.com/ocr)的开通状态和额度，避免重复扩权。

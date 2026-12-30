@@ -1,3 +1,4 @@
+@import "../../templates/family-start.wxss";
 @import "../../styles/graph-generation.wxss";
 @import "../../styles/navigation-graph.wxss";
 @import "../../styles/my-miniprogram-guide.wxss";
@@ -1195,3 +1196,6 @@
 
 /* large-screen:layout */
 @import "../../styles/graph-browse.wxss";
+
+.tree-page .start-mark { flex: none; margin-top: auto; }
+.tree-page .empty-guide-actions { flex: none; max-width: 480px; margin-bottom: auto; }

@@ -22,6 +22,7 @@
   "export_tasks",
   "family_copy_tasks",
   "family_copy_chunks",
+  "family_import_drafts",
   "payment_orders",
   "payment_events",
   "membership_grants",

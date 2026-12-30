@@ -7,6 +7,7 @@ const requireVite = createRequire(realpathSync(resolve(root, 'admin/node_modules
 const { minifySync } = await import(pathToFileURL(requireVite.resolve('rolldown/utils')));
 const checking = process.argv.includes('--check');
 const files = {
+  'graph-layout.js': 'miniprogram/utils/graph-layout.js',
   'graph-viewport.js': 'miniprogram/utils/graph-viewport.js',
   'graph-gesture-page.js': 'miniprogram/utils/graph-gesture-page.js'
 };

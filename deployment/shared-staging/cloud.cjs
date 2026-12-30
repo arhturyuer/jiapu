@@ -82,7 +82,16 @@ function createScopedCloud(sdk, settings, env) {
 
   return {
     DYNAMIC_CURRENT_ENV: envId,
-    sharedTest: { collections, path, timer, taskTimer, isTester, enrollmentFingerprint, assertInvocation },
+    sharedTest: {
+      collections, path, timer, taskTimer, isTester, enrollmentFingerprint, assertInvocation,
+      ...(settings.ocrVersion && settings.functionName === settings.userName ? {
+        ocrClient() {
+          const identity = sdk.getWXContext();
+          if (!isTester(identity)) throw new Error('未登记的测试账号');
+          return require('./shared-test-ocr.cjs').createClient(env, settings, identity);
+        }
+      } : {})
+    },
     init() { sdk.init({ env: envId }); },
     getWXContext() { return sdk.getWXContext(); },
     database() {

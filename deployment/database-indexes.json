@@ -101,6 +101,13 @@
       { "name": "status_id", "fields": [{ "field": "status", "order": "asc" }, { "field": "_id", "order": "asc" }] },
       { "name": "cleanup_id", "fields": [{ "field": "cleanupPending", "order": "asc" }, { "field": "_id", "order": "asc" }] }
     ],
+    "family_import_drafts": [
+      { "name": "owner_source_status_id", "fields": [{ "field": "ownerId", "order": "asc" }, { "field": "initialFamilyId", "order": "asc" }, { "field": "status", "order": "asc" }, { "field": "_id", "order": "asc" }] },
+      { "name": "owner_family_status_id", "fields": [{ "field": "ownerId", "order": "asc" }, { "field": "familyId", "order": "asc" }, { "field": "status", "order": "asc" }, { "field": "_id", "order": "asc" }] },
+      { "name": "family_status_id", "fields": [{ "field": "familyId", "order": "asc" }, { "field": "status", "order": "asc" }, { "field": "_id", "order": "asc" }] },
+      { "name": "status_expiry", "fields": [{ "field": "status", "order": "asc" }, { "field": "expiresAt", "order": "asc" }] },
+      { "name": "needs_cleanup", "fields": [{ "field": "needsCleanup", "order": "asc" }] }
+    ],
     "family_copy_chunks": [
       { "name": "task_id", "fields": [{ "field": "taskId", "order": "asc" }, { "field": "_id", "order": "asc" }] }
     ],

@@ -7,6 +7,7 @@ const personGender = require('../../utils/person-gender');
 Page(launchAd.wrap({
   data: {
     step: 1,
+    manual: false,
     startName: '',
     startGender: '',
     fatherName: '',
@@ -24,9 +25,11 @@ Page(launchAd.wrap({
   onLoad: function (options) {
     this._spouseGenderTouched = false;
     const source = options.source === 'share_menu' ? 'share_menu' : (options.source || '');
-    this.setData({ source: source });
+    this.setData({ source: source, manual: options.mode === 'manual' });
     if (source === 'share_menu' && options.opened !== '1') api.call('share.record', { stage: 'opened', kind: 'discovery' }).catch(function () {});
   },
+
+  beginManual: function () { this.setData({ manual: true }); },
 
   inputField: function (event) {
     const field = event.currentTarget.dataset.field;
@@ -83,7 +86,8 @@ Page(launchAd.wrap({
   },
 
   previousStep: function () {
-    this.setData({ step: Math.max(1, this.data.step - 1) });
+    if (this.data.step === 1) this.setData({ manual: false });
+    else this.setData({ step: this.data.step - 1 });
   },
 
   createFamily: function () {

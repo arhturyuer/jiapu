@@ -153,3 +153,31 @@
   .back-button { width: 110px; }
 }
 /* large-screen:end */
+
+.create-page .form-card .primary-button {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 48px;
+}
+.reading-elder .create-page .form-card .primary-button { min-height: 60px; }
+
+.create-page .footer-actions .back-button {
+  width: auto;
+  max-width: 60%;
+  min-width: 34%;
+  padding: 8px 12px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.reading-large .create-page { padding-bottom: 0; }
+.reading-large .create-page .footer-actions {
+  position: sticky;
+  bottom: 0;
+  margin-top: 16px;
+  padding-left: 0;
+  padding-right: 0;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.reading-large .create-page .footer-actions button { min-width: 0; padding: 8px; }

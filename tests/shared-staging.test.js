@@ -293,3 +293,69 @@ test('仓库小程序 API 按微信版本选定函数，测试失败时禁止回
   assert.deepEqual(calls, ['youpuUserApiTest', 'youpuUserApiTest']);
 
 });
+
+test('测试用户函数独立识别版本只接受已登记身份的加密请求，拒绝伪造、失效和错投', async t => {
+  const { createClient, handle } = require('../deployment/shared-staging/ocr.cjs');
+  const { envId, appId, userName } = await targets;
+  const settings = { envId, appId, userName, functionName: userName, ocrVersion: '1' };
+  const env = { JOB_DISPATCH_SECRET: 'a'.repeat(64), YOUPU_TEST_OPENID_HASHES: testerHashes,
+    FAMILY_IMPORT_ENABLED: '1', SCF_FUNCTIONVERSION: '1' };
+  const image = { ImageBase64: Buffer.from('fictional-photo').toString('base64') };
+  let last, failure;
+  const invoke = () => ({
+    Invoke: async request => {
+      assert.equal(request.FunctionName, userName);
+      assert.equal(request.Namespace, envId);
+      assert.equal(request.Qualifier, '1');
+      assert.ok(!request.ClientContext.includes(image.ImageBase64));
+      assert.ok(!request.ClientContext.includes(openid));
+      last = JSON.parse(request.ClientContext);
+      const reply = await handle(last, env, settings, () => ({
+        RecognizeTableOCR: async data => {
+          assert.deepEqual(data, image);
+          return { TableDetections: ['fictional cells'], Data: 'unused' };
+        },
+        GeneralAccurateOCR: async () => {
+          if (failure) throw failure;
+          return { TextDetections: ['fictional text'] };
+        }
+      }));
+      assert.equal(JSON.stringify(reply).includes('fictional'), false);
+      return { Result: { InvokeResult: 0, RetMsg: JSON.stringify(reply) } };
+    }
+  });
+  const client = createClient(env, settings, { APPID: appId, OPENID: openid }, invoke);
+  assert.deepEqual(await client.RecognizeTableOCR(image), { TableDetections: ['fictional cells'] });
+  assert.deepEqual(await client.GeneralAccurateOCR(image), { TextDetections: ['fictional text'] });
+  failure = Object.assign(new Error('fictional private detail'), {
+    code: 'FailedOperation.UnOpenError', requestId: '00000000-0000-0000-0000-000000000000'
+  });
+  await assert.rejects(client.GeneralAccurateOCR(image), error =>
+    error.code === failure.code && error.requestId === failure.requestId && !error.message.includes('private'));
+  const denied = async (event, changes = {}) => {
+    const result = await handle(event, { ...env, ...changes }, settings, () => assert.fail('不应调用服务'));
+    assert.equal(result.code, 'TEST_ACCESS_DENIED');
+  };
+  await denied({});
+  await denied({ packet: last.packet.slice(4) });
+  await denied(last, { JOB_DISPATCH_SECRET: 'b'.repeat(64) });
+  await denied(last, { YOUPU_TEST_OPENID_HASHES: '' });
+  await denied(last, { SCF_FUNCTIONVERSION: '$LATEST' });
+  const expired = Date.now() + 15001;
+  t.mock.method(Date, 'now', () => expired);
+  await denied(last);
+  assert.throws(() => createClient(env, settings, { APPID: 'wrong', OPENID: openid }, invoke));
+});
+
+test('独立识别代码仅进入已配置 OCR 的测试用户包', async t => {
+  const { packageFunction } = await import('../deployment/shared-staging/package.mjs');
+  const { userName, opsName } = await targets;
+  for (const [name, enabled] of [[userName, true], [userName, false], [opsName, true]]) {
+    const directory = mkdtempSync(join(tmpdir(), 'youpu-ocr-'));
+    t.after(() => rmSync(directory, { force: true, recursive: true }));
+    packageFunction(name, directory, { bucket, testerHashes, importSchemaReady: enabled, importOcrRegion: 'ap-shanghai' });
+    const settings = JSON.parse(readFileSync(join(directory, name, 'shared-test-settings.json')));
+    assert.equal(settings.ocrVersion, enabled && name === userName ? '1' : undefined);
+    if (settings.ocrVersion) assert.ok(readFileSync(join(directory, name, 'shared-test-ocr.cjs')).length);
+  }
+});

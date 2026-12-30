@@ -17,6 +17,7 @@ const guidesModule = require('./guides');
 const requestContext = require('./request-context');
 const contributions = require('./contributions');
 const familyCopy = require('./family-copy');
+const familyImport = require('./family-import');
 const pdfExport = require('./pdf-export');
 const pdfGraphSource = require('./pdf-graph-source');
 
@@ -44,6 +45,10 @@ const RATE_LIMITS = {
   'pdf.create': { max: 20, windowMs: 24 * 60 * 60 * 1000, transactional: true },
   // Copy quota is charged atomically with task creation, in Beijing calendar days.
   'family.copy.create': { max: 3, windowMs: 24 * 60 * 60 * 1000, transactional: true },
+  'familyImport.start': { max: 20, windowMs: 24 * 60 * 60 * 1000 },
+  'familyImport.attach': { max: 80, windowMs: 60 * 60 * 1000 },
+  'familyImport.parse': { max: 80, windowMs: 60 * 60 * 1000 },
+  'familyImport.commit': { max: 60, windowMs: 60 * 60 * 1000 },
   'analytics.track': { max: 300, windowMs: 60 * 60 * 1000 },
   'auth.updateProfile': { max: 20, windowMs: 60 * 60 * 1000 },
   'auth.updateAvatar': { max: 20, windowMs: 60 * 60 * 1000 },
@@ -64,7 +69,8 @@ const RATE_LIMITS = {
   'invite.accept': { max: 30, windowMs: 60 * 1000 },
   'share.record': { max: 120, windowMs: 60 * 60 * 1000 },
   'report.create': { max: 20, windowMs: 24 * 60 * 60 * 1000 },
-  'media.prepare': { max: 100, windowMs: 24 * 60 * 60 * 1000 }
+  'media.prepare': { max: 100, windowMs: 24 * 60 * 60 * 1000 },
+  'familyImport.preparePhoto': { max: 100, windowMs: 24 * 60 * 60 * 1000 }
 };
 const MUTATION_TYPES = new Set([
   'membership.redeem',
@@ -85,6 +91,15 @@ const MUTATION_TYPES = new Set([
   'payment.mockRefund',
   'family.backup.create',
   'family.copy.create',
+  'familyImport.start',
+  'familyImport.preparePhoto',
+  'familyImport.attach',
+  'familyImport.parse',
+  'familyImport.map',
+  'familyImport.save',
+  'familyImport.commit',
+  'familyImport.finish',
+  'familyImport.removeFile',
   'family.create',
   'family.update',
   'family.archive',
@@ -270,6 +285,28 @@ const familyCopyService = familyCopy.createService({
   db, assert, getOpenid, requireActiveUser, requireMembership, membershipId, mutate, moderateText,
   dispatchJob: jobDispatcher.dispatchJob
 });
+
+function expectedImportUploadId(path) {
+  const bucket = cloud.sharedTest ? process.env.YOUPU_TEST_STORAGE_BUCKET : process.env.FAMILY_IMPORT_STORAGE_BUCKET;
+  const envId = cloud.sharedTest ? cloud.DYNAMIC_CURRENT_ENV : process.env.TCB_ENV || process.env.SCF_NAMESPACE;
+  if (!bucket || !envId) return '';
+  const scopedPath = cloud.sharedTest ? cloud.sharedTest.path(path) : path;
+  return 'cloud://' + envId + '.' + bucket + '/' + scopedPath;
+}
+
+const familyImportService = familyImport.createService({
+  db, cloud, assert, getOpenid, requireActiveUser, requireMembership, mustGet, maybeGet, mutate, listAll, listPage, moderateText,
+  normalizePerson, normalizePersonChanges, assertPersonDates, personUpdateData, createPersonTx, createRelationTx,
+  createFamilyTx, updateFamilyContent, audit, deleteFilesStrict, personId: () => 'p_' + randomToken(18),
+  expectedUploadId: expectedImportUploadId
+});
+const importHandlers = Object.fromEntries(Object.entries(familyImportService).map(([action, handler]) => [
+  'familyImport.' + action,
+  function (event) {
+    assert(process.env.FAMILY_IMPORT_ENABLED === '1', 'IMPORT_NOT_ENABLED', '当前环境尚未开放家谱导入');
+    return handler(event);
+  }
+]));
 
 const pdfService = pdfExport.createService({
   db, cloud, assert, getOpenid, requireActiveUser, requireMembership, mutate,
@@ -948,9 +985,9 @@ async function mutate(type, event, openid, handler) {
   return result;
 }
 
-async function createPersonTx(transaction, familyId, input, openid) {
+async function createPersonTx(transaction, familyId, input, openid, plannedId) {
   const normalized = normalizePerson(input);
-  const id = 'p_' + randomToken(18);
+  const id = plannedId || 'p_' + randomToken(18);
   await transaction.collection('persons').doc(id).set({
     data: Object.assign({}, normalized, {
       familyId: familyId,
@@ -1419,6 +1456,43 @@ async function accountCancelDeletion(event) {
   });
 }
 
+async function createFamilyTx(transaction, user, openid, name, description = '', personCount = 0) {
+  const result = await transaction.collection('families').add({
+    data: {
+      name: name,
+      description: description,
+      creatorId: user._id,
+      ownerUserId: user._id,
+      ownerRolesMigrated: true,
+      status: 'active',
+      privacy: 'private',
+      schemaVersion: 3,
+      personCount: personCount,
+      relationCount: 0,
+      relationRevision: 0,
+      adminCount: 1,
+      createdAt: db.serverDate(),
+      updatedAt: db.serverDate()
+    }
+  });
+  const familyId = result._id;
+  const memberId = membershipId(familyId, openid);
+  await transaction.collection('family_memberships').doc(memberId).set({
+    data: {
+      familyId: familyId,
+      userId: user._id,
+      role: 'admin',
+      displayName: user.nickName || '创建者',
+      avatarAssetId: user.avatarAssetId || '',
+      status: 'active',
+      joinedAt: db.serverDate(),
+      updatedAt: db.serverDate()
+    }
+  });
+  contributions.family(transaction, null, { name, description });
+  return familyId;
+}
+
 async function familyCreate(event) {
   const openid = getOpenid();
   const user = await requireActiveUser(openid);
@@ -1443,39 +1517,7 @@ async function familyCreate(event) {
     relativeInput.spouseName
   ]);
   return mutate('family.create', event, openid, async function (transaction) {
-    const result = await transaction.collection('families').add({
-      data: {
-        name: name,
-        description: description,
-        creatorId: user._id,
-        ownerUserId: user._id,
-        ownerRolesMigrated: true,
-        status: 'active',
-        privacy: 'private',
-        schemaVersion: 3,
-        personCount: 1,
-        relationCount: 0,
-        relationRevision: 0,
-        adminCount: 1,
-        createdAt: db.serverDate(),
-        updatedAt: db.serverDate()
-      }
-    });
-    const familyId = result._id;
-    const memberId = membershipId(familyId, openid);
-    await transaction.collection('family_memberships').doc(memberId).set({
-      data: {
-        familyId: familyId,
-        userId: user._id,
-        role: 'admin',
-        displayName: user.nickName || '创建者',
-        avatarAssetId: user.avatarAssetId || '',
-        status: 'active',
-        joinedAt: db.serverDate(),
-        updatedAt: db.serverDate()
-      }
-    });
-    contributions.family(transaction, null, { name, description });
+    const familyId = await createFamilyTx(transaction, user, openid, name, description, 1);
     const startPerson = await createPersonTx(transaction, familyId, firstPerson, openid);
     if (firstPerson.avatarAssetId) {
       await transaction.collection('media_assets').doc(firstPerson.avatarAssetId).update({
@@ -3903,6 +3945,7 @@ async function recordBusinessActivity(type, request, data) {
 }
 
 const handlers = {
+  ...importHandlers,
   'contribution.summary': contributionService.summary,
   'contribution.list': contributionService.list,
   'public.guides.list': guidesService.list,

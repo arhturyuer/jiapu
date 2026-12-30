@@ -1,3 +1,4 @@
+<import src="../../templates/family-start.wxml" />
 <wxs module="graphGesture" src="../../wxs/graph-gesture.wxs" />
 <import src="../../templates/kinship-card.wxml" />
 <page-meta page-orientation="{{pageOrientation}}" bindresize="onPageResize"></page-meta>
@@ -6,7 +7,11 @@
 <view class="example-page browse-graph {{isLandscape && !isLargeDevice ? 'is-landscape' : ''}} {{isLargeDevice ? 'is-large-device' : ''}} {{isCleanScreen ? 'is-clean-screen' : ''}}">
   <view class="example-header">
     <view class="example-selector">
-      <view class="example-divider"><view class="example-divider-line"></view><text class="example-subtitle">浏览示例家谱</text><view class="example-divider-line"></view></view>
+      <view class="example-divider">
+        <text class="example-subtitle">浏览示例家谱</text>
+        <view class="example-divider-line"></view>
+        <button class="family-browse-link" bindtap="openExamples">全部示例</button>
+      </view>
       <scroll-view class="example-tabs" scroll-x show-scrollbar="{{false}}" scroll-into-view="{{selectedExampleTabId}}" scroll-with-animation>
         <view class="example-tab-list"><view data-reading-control="true" aria-role="button" wx:for="{{exampleTabs}}" wx:key="slug" id="{{item.id}}" class="example-tab {{item.slug === slug ? 'selected' : ''}}" data-slug="{{item.slug}}" bindtap="selectExampleTab" aria-label="{{item.slug === slug ? '已选择，' : ''}}{{item.title}}">{{item.title}}</view></view>
       </scroll-view>
@@ -40,8 +45,12 @@
 
   </view>
   <view class="example-footer">
-    <view class="example-public-links"><navigator url="/pages/share-intro/index">认识有谱</navigator><navigator url="/pages/guides/index">修谱指南</navigator></view>
-    <view class="example-create-actions"><button class="primary-button create" bindtap="createFamily">创建我的家谱</button><button class="secondary-button switch-example" bindtap="openExamples">切换家谱示例</button></view>
+    <view class="example-public-links">
+      <navigator url="/pages/share-intro/index">认识有谱</navigator>
+      <navigator url="/pages/guides/index">修谱指南</navigator>
+      <button wx:if="{{isLandscape && !isLargeDevice}}" class="family-browse-link" bindtap="openExamples">全部示例</button>
+    </view>
+    <template is="familyStart" />
   </view>
 
   <view class="sheet-mask member-sheet-mask member-ad-measure" wx:if="{{!isDefaultEntry}}" aria-hidden="true">

@@ -7,11 +7,14 @@ const source = resolve(root, 'miniprogram/utils');
 const targets = [resolve(root, 'cloudfunctions/youpuJobs/pdf/shared'), resolve(root, 'cloudfunctions/youpuUserApi/pdf-shared')];
 const checking = process.argv.includes('--check');
 const files = new Set();
+// The PDF runtimes continue to use the unminified layout and its original dependency paths.
+const sourceFile = name => name === 'graph-layout.js'
+  ? resolve(root, 'assets/graph-browse', name) : resolve(source, name);
 function collect(file) {
   const name = relative(source, file);
   if (files.has(name)) return;
   files.add(name);
-  const text = readFileSync(file, 'utf8');
+  const text = readFileSync(sourceFile(name), 'utf8');
   for (const match of text.matchAll(/require\(['"](\.[^'"]+)['"]\)/g)) {
     const dependency = resolve(dirname(file), match[1] + '.js');
     if (!dependency.startsWith(source + '/')) throw new Error('PDF 布局依赖必须位于 utils');
@@ -24,7 +27,7 @@ collect(resolve(source, 'pdf-layout-snapshot.js'));
 collect(resolve(source, 'person-profile.js'));
 const hashes = {};
 for (const name of [...files].sort()) {
-  const data = readFileSync(resolve(source, name));
+  const data = readFileSync(sourceFile(name));
   hashes[name] = createHash('sha256').update(data).digest('hex');
   for (const target of targets) {
     const destination = resolve(target, name);

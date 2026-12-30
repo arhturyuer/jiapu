@@ -1,6 +1,18 @@
 
 <view class="reading-root {{elderMode ? 'reading-elder' : ''}} {{readingLarge ? 'reading-large' : ''}}" style="{{readingStyle}}{{readingDockStyle}}">
 <view class="create-page page-shell">
+  <view wx:if="{{!manual}}">
+    <text class="page-title">选择建谱方式</text>
+    <view class="form-card surface-card">
+      <button class="primary-button" bindtap="beginManual">手动创建</button>
+      <text class="page-description">从一位家人开始，逐步添加亲属。</text>
+    </view>
+    <view class="form-card surface-card">
+      <navigator class="primary-button" url="/pages/family-import/index">导入家谱</navigator>
+      <text class="page-description">拍照、选相册照片、上传表格或继续校对草稿。</text>
+    </view>
+  </view>
+  <block wx:else>
   <view class="step-header">
     <view class="step-progress">
       <view class="step-bar {{step >= 1 ? 'active' : ''}}"></view>
@@ -58,9 +70,10 @@
   </view>
 
   <view class="footer-actions">
-    <button class="secondary-button back-button" wx:if="{{step > 1}}" bindtap="previousStep">上一步</button>
+    <button class="secondary-button back-button" bindtap="previousStep">{{step === 1 ? '切换建谱方式' : '上一步'}}</button>
     <button class="primary-button next-button" wx:if="{{step < 3}}" bindtap="nextStep">继续</button>
     <button class="primary-button next-button" wx:else loading="{{submitting}}" bindtap="createFamily">创建家谱</button>
   </view>
+  </block>
 </view>
 </view>

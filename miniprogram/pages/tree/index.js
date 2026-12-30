@@ -1,3 +1,4 @@
+const familyStart = require('../../utils/family-start');
 const navigationPage = require('../../utils/navigation-page');
 const graphToolsLayout = require('../../utils/graph-tools-layout');
 const nodePresentation = require('../../utils/node-presentation');
@@ -879,8 +880,9 @@ Page(launchAd.wrap(myMiniProgramGuide.wrap(graphGesturePage.wrap(Object.assign({
     });
   },
 
-  openCreateFamily: function () {
-    wx.navigateTo({ url: '/pages/create-family/index' });
+  createFamily: function (event) {
+    this.setData({ showFamilySheet: false });
+    wx.navigateTo({ url: familyStart.startUrl(event) });
   },
 
   openExamples: function () {

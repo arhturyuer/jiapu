@@ -4,6 +4,10 @@ exports.main = async function (event, context) {
   try {
     const cloud = require('./shared-test-cloud');
     cloud.sharedTest.assertInvocation(settings.functionName, context);
+    if (settings.functionName === settings.userName && settings.ocrVersion &&
+        process.env.SCF_FUNCTIONVERSION === settings.ocrVersion) {
+      return await require('./shared-test-ocr.cjs').handle(event, process.env, settings, require('./family-import-ocr').client);
+    }
     if (settings.functionName === settings.userName && event?.type === 'auth.testEnrollment') {
       const fingerprint = cloud.sharedTest.enrollmentFingerprint(cloud.getWXContext(), event.token);
       return fingerprint

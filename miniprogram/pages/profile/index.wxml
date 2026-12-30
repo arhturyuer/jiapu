@@ -11,16 +11,10 @@
         <text class="setting-desc" wx:elif="{{!feedbackLoading && !feedbackAvailable}}">反馈群暂未开放</text>
         <text class="setting-desc" wx:else>长按识别二维码，进群交流、反馈问题</text>
       </view>
-      <view class="feedback-qr-slot">
-        <text class="feedback-status" wx:if="{{feedbackLoading}}">正在加载二维码…</text>
-        <view class="feedback-fallback" wx:elif="{{feedbackError}}">
-          <button class="feedback-action" bindtap="loadFeedbackGroup">重新加载</button>
-        </view>
-        <image data-reading-control="true" aria-role="button" class="feedback-qr-image" wx:elif="{{feedbackAvailable}}" src="{{feedbackQrCodeUrl}}" mode="aspectFit" show-menu-by-longpress="{{true}}" bindtap="previewFeedbackQrCode" binderror="feedbackQrError" data-version="{{feedbackVersion}}" data-url="{{feedbackQrCodeUrl}}" aria-label="用户反馈群二维码，长按识别或点击放大"></image>
-        <view class="feedback-fallback" wx:else>
-          <button class="feedback-action" open-type="contact">联系微信客服</button>
-        </view>
-      </view>
+      <text class="feedback-status" wx:if="{{feedbackLoading}}">正在加载二维码…</text>
+      <button class="feedback-action" wx:elif="{{feedbackError}}" bindtap="loadFeedbackGroup">重新加载</button>
+      <image data-reading-control="true" aria-role="button" class="feedback-qr-image" wx:elif="{{feedbackAvailable}}" src="{{feedbackQrCodeUrl}}" mode="aspectFit" show-menu-by-longpress="{{true}}" bindtap="previewFeedbackQrCode" binderror="feedbackQrError" data-version="{{feedbackVersion}}" data-url="{{feedbackQrCodeUrl}}" aria-label="用户反馈群二维码，长按识别或点击放大"></image>
+      <button class="feedback-action" wx:else open-type="contact">联系微信客服</button>
     </view>
     <view class="help-divider" aria-hidden="true" wx:if="{{showFeedback}}"></view>
     <view data-reading-control="true" aria-role="button" aria-label="{{'长辈模式与字号，长辈模式' + (elderMode ? '已开启' : '未开启')}}" class="setting-row reading-help-row" bindtap="openReadingSettings" hover-class="setting-row-active"><view class="setting-copy"><text class="setting-title">长辈模式与字号</text><text class="setting-desc">简化操作，调大按钮与字号</text><text class="setting-desc">长辈模式{{elderMode ? '已开启' : '未开启'}}</text></view><text class="setting-arrow" aria-hidden="true">›</text></view>

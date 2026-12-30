@@ -95,6 +95,9 @@ jobsDefinition.envVariables = Object.assign({}, notificationVariables, {
   JOB_DISPATCH_SECRET: dispatchSecret,
   JOB_FUNCTION_NAMESPACE: PRODUCTION_ENV_ID
 });
+if (jobsVariables.get('FAMILY_IMPORT_SCHEMA_READY') === '1') {
+  jobsDefinition.envVariables.FAMILY_IMPORT_SCHEMA_READY = '1';
+}
 
 const manifest = {
   envId: PRODUCTION_ENV_ID,
